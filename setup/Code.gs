@@ -38,6 +38,13 @@ function api(name, args) {
   return app[name].apply(null, args || []);
 }
 
+// Google only asks for the permissions it sees named in this file, and the app's code arrives from GitHub later.
+// This function is never run: it just tells Google the app reads and writes this Sheet.
+function permissions_() {
+  SpreadsheetApp.getActiveSpreadsheet();
+  LockService.getScriptLock();
+}
+
 /* ---------- loading the app from GitHub ---------- */
 
 let SERVER_ = null;
