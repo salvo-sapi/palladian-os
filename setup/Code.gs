@@ -10,11 +10,10 @@
  *   GITHUB_BRANCH  defaults to main
  *
  * Open the app with ?refresh=1 at the end of its address to load a new version immediately
- * (otherwise it checks GitHub every 5 minutes).
+ * (otherwise it checks GitHub every 5 minutes). If GitHub can't be reached, the last good version keeps running.
  */
 
 const FRESH_SECONDS = 300;      // how often to look for a new version
-const BACKUP_SECONDS = 21600;   // keep the last good version for 6 hours, in case GitHub can't be reached
 
 function doGet(e) {
   if (e && e.parameter && e.parameter.refresh) clearAppCache_();
@@ -60,30 +59,60 @@ function appFile_(path) {
   try {
     const text = fetchFromGitHub_(path);
     putChunks_(cache, 'fresh:' + path, text, FRESH_SECONDS);
-    putChunks_(cache, 'backup:' + path, text, BACKUP_SECONDS);
+    saveBackup_(path, text);
     return text;
   } catch (err) {
-    const backup = getChunks_(cache, 'backup:' + path);
-    if (backup !== null) return backup;
+    const backup = loadBackup_(path);
+    if (backup !== null) { putChunks_(cache, 'fresh:' + path, backup, 60); return backup; }
     throw err;
   }
 }
 
+// Tries raw.githubusercontent.com first (no request limit for Google's shared servers), then the GitHub API,
+// each twice. A token (Script Properties → GITHUB_TOKEN) is only needed if the repository is private.
 function fetchFromGitHub_(path) {
   const props = PropertiesService.getScriptProperties();
   const repo = props.getProperty('GITHUB_REPO') || 'salvo-sapi/palladian-os';
   const branch = props.getProperty('GITHUB_BRANCH') || 'main';
   const token = props.getProperty('GITHUB_TOKEN');
-  const url = 'https://api.github.com/repos/' + repo + '/contents/' + path + '?ref=' + encodeURIComponent(branch);
-  const headers = { Accept: 'application/vnd.github.raw+json', 'User-Agent': 'palladian-os' };
-  if (token) headers.Authorization = 'Bearer ' + token;
-  const res = UrlFetchApp.fetch(url, { headers: headers, muteHttpExceptions: true });
-  const status = res.getResponseCode();
-  if (status !== 200) {
-    throw new Error('GitHub answered ' + status + ' for ' + path +
-      (status === 404 ? ' (is the repository private? then add GITHUB_TOKEN in Script Properties)' : ''));
+  const auth = token ? { Authorization: 'Bearer ' + token } : {};
+  const sources = [
+    { url: 'https://raw.githubusercontent.com/' + repo + '/' + branch + '/' + path + '?t=' + Date.now(), headers: auth },
+    { url: 'https://api.github.com/repos/' + repo + '/contents/' + path + '?ref=' + encodeURIComponent(branch),
+      headers: Object.assign({ Accept: 'application/vnd.github.raw+json', 'User-Agent': 'palladian-os' }, auth) }
+  ];
+  let last = '';
+  for (let attempt = 0; attempt < 2; attempt++) {
+    for (let i = 0; i < sources.length; i++) {
+      try {
+        const res = UrlFetchApp.fetch(sources[i].url, { headers: sources[i].headers, muteHttpExceptions: true });
+        if (res.getResponseCode() === 200) return res.getContentText('UTF-8');
+        last = 'GitHub answered ' + res.getResponseCode() + ' for ' + path;
+      } catch (e) { last = String(e.message || e); }
+    }
+    Utilities.sleep(800);
   }
-  return res.getContentText('UTF-8');
+  throw new Error(last);
+}
+
+// The last good version is kept inside the script (Script Properties, in small pieces: each may hold at most 9 KB),
+// so the app keeps working even if GitHub can't be reached for a while. Only rewritten when it changes.
+function saveBackup_(path, text) {
+  const props = PropertiesService.getScriptProperties();
+  const key = 'APP:' + path, sig = Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, text, Utilities.Charset.UTF_8));
+  if (props.getProperty(key + ':sig') === sig) return;
+  const size = 3000, parts = {};
+  let n = 0;
+  for (let i = 0; i < text.length; i += size) parts[key + ':' + (n++)] = text.slice(i, i + size);
+  parts[key + ':n'] = String(n); parts[key + ':sig'] = sig;
+  try { props.setProperties(parts, false); } catch (e) { /* storage full: the cache still covers short outages */ }
+}
+function loadBackup_(path) {
+  const props = PropertiesService.getScriptProperties(), key = 'APP:' + path, n = Number(props.getProperty(key + ':n'));
+  if (!n) return null;
+  let out = '';
+  for (let i = 0; i < n; i++) { const v = props.getProperty(key + ':' + i); if (v == null) return null; out += v; }
+  return out;
 }
 
 // The script cache holds at most 100 KB per entry, so bigger files are stored in pieces.
