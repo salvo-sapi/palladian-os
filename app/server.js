@@ -1,0 +1,563 @@
+/**
+ * Palladian OS — web app on top of the PALLADIAN OS Google Sheet.
+ * Version 3.0: Home, Finances, Gigs, Music (Overview, Discography, Demos), Contacts and Balance.
+ * Music reads Releases, Tracks, Tracklists and Splits; releases and tracks are read-only in the app, demos are editable.
+ * Settle-ups are Money rows with Type = Settle-up.
+ *
+ * Install: in the Sheet, Extensions > Apps Script. Paste this into Code.gs,
+ * add an HTML file called "Index" with the other file, then Deploy > New deployment > Web app.
+ */
+
+const TZ = () => SpreadsheetApp.getActiveSpreadsheet().getSpreadsheetTimeZone();
+
+// The page itself is served by setup/Code.gs (the starter script), which loads this file from GitHub.
+
+/* ---------- helpers ---------- */
+
+// The Money tab was renamed "Finances": either name works, so the app keeps running before and after the rename.
+function sheet_(name) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sh = name === 'Money' ? (ss.getSheetByName('Finances') || ss.getSheetByName('Money')) : ss.getSheetByName(name);
+  if (!sh) throw new Error('Tab "' + name + '" not found in the Sheet.');
+  return sh;
+}
+
+// Map header text -> 0-based column index, so the app keeps working if columns move.
+function headers_(sh) {
+  const row = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0];
+  const map = {};
+  row.forEach(function (h, i) { map[String(h).trim()] = i; });
+  return map;
+}
+
+function col_(map, name) {
+  if (map[name] === undefined) throw new Error('Column "' + name + '" not found.');
+  return map[name];
+}
+
+function iso_(d) {
+  return d instanceof Date ? Utilities.formatDate(d, TZ(), 'yyyy-MM-dd') : '';
+}
+
+function toDate_(isoString) {
+  const p = String(isoString).split('-').map(Number);
+  if (p.length !== 3 || !p[0] || !p[1] || !p[2]) throw new Error('Please choose a valid date.');
+  return new Date(p[0], p[1] - 1, p[2]);
+}
+
+function num_(v) {
+  const n = Number(v);
+  return isFinite(n) ? n : 0;
+}
+
+// First empty row below the header, judged by one column (formulas elsewhere don't count).
+function firstEmptyRow_(sh, colIndex0, startRow) {
+  startRow = startRow || 2;
+  const max = sh.getMaxRows();
+  if (max < startRow) return startRow;
+  const vals = sh.getRange(startRow, colIndex0 + 1, max - startRow + 1, 1).getValues();
+  let last = -1;
+  for (let i = 0; i < vals.length; i++) if (vals[i][0] !== '' && vals[i][0] !== null) last = i;
+  return startRow + last + 1;
+}
+
+/* ---------- read everything the app needs ---------- */
+
+function getData() {
+  const settings = sheet_('Settings');
+  const sm = headers_(settings);
+  const sRows = Math.max(settings.getLastRow() - 1, 0);
+  const sVals = sRows ? settings.getRange(2, 1, sRows, settings.getLastColumn()).getValues() : [];
+  const pick = function (name) {
+    if (sm[name] === undefined) return [];
+    return sVals.map(function (r) { return String(r[sm[name]]).trim(); }).filter(String);
+  };
+
+  const subs = {};
+  if (sm['Subcategories'] !== undefined && sm['Belongs to'] !== undefined) {
+    sVals.forEach(function (r) {
+      const s = String(r[sm['Subcategories']]).trim();
+      const b = String(r[sm['Belongs to']]).trim();
+      if (s && b) (subs[b] = subs[b] || []).push(s);
+    });
+  }
+
+  // Money rows
+  const money = sheet_('Money');
+  const mm = headers_(money);
+  const mRows = Math.max(money.getLastRow() - 1, 0);
+  const mVals = mRows ? money.getRange(2, 1, mRows, money.getLastColumn()).getValues() : [];
+  const rows = [];
+  mVals.forEach(function (r, i) {
+    const date = r[col_(mm, 'Date')];
+    const desc = r[col_(mm, 'Description')];
+    if (!date && !desc) return;
+    rows.push({
+      row: i + 2,
+      date: iso_(date),
+      type: String(r[col_(mm, 'Type')]),
+      cat: String(r[col_(mm, 'Category')]),
+      sub: String(r[col_(mm, 'Subcategory')]),
+      desc: String(desc),
+      vendor: String(r[col_(mm, 'Vendor / payer')]),
+      gabri: num_(r[col_(mm, 'Gabri (€)')]),
+      salvo: num_(r[col_(mm, 'Salvo (€)')]),
+      related: String(r[col_(mm, 'Related to')]),
+      link: String(r[col_(mm, 'Link (receipt / proof)')]),
+      notes: String(r[col_(mm, 'Notes')]),
+      original: mm['Original amount'] === undefined ? '' : String(r[mm['Original amount']] || '')
+    });
+  });
+
+  // Balance (calculated by the Sheet itself)
+  const bal = sheet_('Balance');
+  const b = bal.getRange('A3:C8').getValues();
+  // Settle-ups are Money rows with Type = Settle-up; the amount sits in the payer's column.
+  const settle = rows.filter(function (r) { return r.type === 'Settle-up'; }).map(function (r) {
+    const fromSalvo = r.salvo > 0;
+    return { row: r.row, date: r.date, from: fromSalvo ? 'Salvo' : 'Gabri', to: fromSalvo ? 'Gabri' : 'Salvo', amount: r.salvo + r.gabri, note: r.notes || r.desc };
+  });
+
+  return {
+    cats: pick('Categories'),
+    subs: subs,
+    related: pick('Related to (auto)'),
+    rows: rows,
+    balance: {
+      result: String(b[5][1]),
+      salvo: { paid: num_(b[1][1]), received: num_(b[2][1]), sent: num_(b[3][1]), got: num_(b[4][1]) },
+      gabri: { paid: num_(b[1][2]), received: num_(b[2][2]), sent: num_(b[3][2]), got: num_(b[4][2]) }
+    },
+    settle: settle,
+    tables: TABLES.map(readTable_),
+    stats: readStats_(),
+    sheetUrl: SpreadsheetApp.getActiveSpreadsheet().getUrl()
+  };
+}
+
+// Latest Songstats copy (Stats tab) and the row before it, plus the newest platform numbers.
+function readStats_() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet(), sh = ss.getSheetByName('Stats');
+  if (!sh || sh.getLastRow() < 2) return null;
+  const v = sh.getRange(1, 1, sh.getLastRow(), sh.getLastColumn()).getValues().filter(function (r, i) { return i === 0 || r[0] !== ''; });
+  if (v.length < 2) return null;
+  const out = { cols: v[0].map(String), last: v[v.length - 1].map(cell_), prev: v.length > 2 ? v[v.length - 2].map(cell_) : null, platforms: [] };
+  const ps = ss.getSheetByName('Stats by platform');
+  if (ps && ps.getLastRow() > 1) {
+    const pv = ps.getRange(2, 1, ps.getLastRow() - 1, 5).getValues().filter(function (r) { return r[0] !== ''; });
+    const newest = pv.reduce(function (m, r) { const d = iso_(r[0]); return d > m ? d : m; }, '');
+    out.platforms = pv.filter(function (r) { return iso_(r[0]) === newest; }).map(function (r) { return { platform: String(r[1]), metric: String(r[2]), value: r[3], note: String(r[4]) }; });
+  }
+  return out;
+}
+
+/* ---------- write ---------- */
+
+// Check and write one Money row. The automatic Total column is never touched.
+function writeRow_(money, mm, row, e) {
+  if (['Income', 'Expense', 'Settle-up'].indexOf(e.type) < 0) throw new Error('Choose Expense, Income or Settle-up.');
+  if (!e.cat && e.type !== 'Settle-up') throw new Error('Choose a category.');
+  const g = num_(e.gabri), s = num_(e.salvo);
+  if (g < 0 || s < 0) throw new Error('Amounts can\'t be negative.');
+  if (g + s <= 0) throw new Error('Enter an amount for Gabri, Salvo or both.');
+  if (e.type === 'Settle-up' && g > 0 && s > 0) throw new Error('A settle-up goes one way: fill in only the person who paid.');
+  const isSettle = e.type === 'Settle-up';
+  const values = {
+    'Date': toDate_(e.date),
+    'Type': e.type,
+    'Category': isSettle ? '' : (e.cat || ''),
+    'Subcategory': isSettle ? '' : (e.sub || ''),
+    'Description': e.desc || (isSettle ? (g ? 'Gabri → Salvo' : 'Salvo → Gabri') : ''),
+    'Vendor / payer': isSettle ? '' : (e.vendor || ''),
+    'Gabri (€)': g || '',
+    'Salvo (€)': s || '',
+    'Related to': isSettle ? '' : (e.related || ''),
+    'Link (receipt / proof)': e.link || '',
+    'Notes': e.notes || ''
+  };
+  Object.keys(values).forEach(function (h) {
+    if (mm[h] !== undefined) money.getRange(row, mm[h] + 1).setValue(values[h]);
+  });
+}
+
+// Make sure the row still holds the entry the app showed, so a sort or edit in the Sheet can't make us change the wrong row.
+function checkRow_(money, mm, row, orig) {
+  row = Number(row);
+  if (!row || row < 2 || row > money.getMaxRows()) throw new Error('This entry no longer exists. Reload the app.');
+  const r = money.getRange(row, 1, 1, money.getLastColumn()).getValues()[0];
+  const same = iso_(r[col_(mm, 'Date')]) === orig.date &&
+    String(r[col_(mm, 'Description')]) === String(orig.desc) &&
+    Math.abs(num_(r[col_(mm, 'Gabri (€)')]) - num_(orig.gabri)) < 0.005 &&
+    Math.abs(num_(r[col_(mm, 'Salvo (€)')]) - num_(orig.salvo)) < 0.005;
+  if (!same) throw new Error('This entry was changed in the Sheet meanwhile. Reload the app and try again.');
+  return row;
+}
+
+function withLock_(fn) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try { return fn(); } finally { lock.releaseLock(); }
+}
+
+function addEntry(e) {
+  return withLock_(function () {
+    const money = sheet_('Money');
+    const mm = headers_(money);
+    const row = firstEmptyRow_(money, col_(mm, 'Date'));
+    if (row > money.getMaxRows()) money.insertRowsAfter(money.getMaxRows(), 100);
+    writeRow_(money, mm, row, e);
+    SpreadsheetApp.flush();
+    return true;
+  });
+}
+
+function updateEntry(row, orig, e) {
+  return withLock_(function () {
+    const money = sheet_('Money');
+    const mm = headers_(money);
+    writeRow_(money, mm, checkRow_(money, mm, row, orig), e);
+    SpreadsheetApp.flush();
+    return true;
+  });
+}
+
+function deleteEntry(row, orig) {
+  return withLock_(function () {
+    const money = sheet_('Money');
+    const mm = headers_(money);
+    money.deleteRow(checkRow_(money, mm, row, orig));
+    SpreadsheetApp.flush();
+    return true;
+  });
+}
+
+function addSettle(s) {
+  const people = ['Salvo', 'Gabri'];
+  if (people.indexOf(s.from) < 0 || people.indexOf(s.to) < 0 || s.from === s.to) throw new Error('Choose who paid whom.');
+  const amount = num_(s.amount);
+  if (amount <= 0) throw new Error('Enter an amount above zero.');
+  // Recorded in Money: Type = Settle-up, amount in the column of whoever paid.
+  return addEntry({
+    type: 'Settle-up', date: s.date,
+    gabri: s.from === 'Gabri' ? amount : 0,
+    salvo: s.from === 'Salvo' ? amount : 0,
+    desc: s.from + ' → ' + s.to, notes: s.note || ''
+  });
+}
+
+/* ---------- generic tabs: Gigs, Tracks, Releases, Splits, Contacts ---------- */
+
+const TABLES = ['Gigs', 'Tracks', 'Releases', 'Tracklists', 'Splits', 'Credits', 'Setlists', 'Artists', 'Labels', 'Contacts'];
+// The column that names each row: renaming it carries the new name everywhere it's used.
+const KEY_COL = { Artists: 'Artist', Labels: 'Label', Contacts: 'Name' };
+
+function cell_(v) {
+  if (v instanceof Date) return iso_(v);
+  return v;
+}
+
+// Reads a tab: its columns (with dropdown options and types taken from row 2) and its rows.
+function readTable_(name) {
+  const sh = sheet_(name);
+  const lastCol = sh.getLastColumn();
+  const head = sh.getRange(1, 1, 1, lastCol);
+  const headers = head.getValues()[0].map(function (h) { return String(h).trim(); });
+  const formulas = head.getFormulas()[0];
+  const cols = headers.map(function (h, i) { return { name: h, auto: !!formulas[i] }; });
+
+  if (sh.getMaxRows() >= 2) {
+    const r2 = sh.getRange(2, 1, 1, lastCol);
+    const dvs = r2.getDataValidations()[0];
+    const fmts = r2.getNumberFormats()[0];
+    const C = SpreadsheetApp.DataValidationCriteria;
+    dvs.forEach(function (v, i) {
+      if (fmts[i] && fmts[i].indexOf('%') > -1) cols[i].fmt = 'percent';
+      else if (fmts[i] && fmts[i].indexOf('€') > -1) cols[i].fmt = 'euro';
+      if (!v) return;
+      const t = v.getCriteriaType(), a = v.getCriteriaValues();
+      if (t === C.VALUE_IN_RANGE) cols[i].options = a[0].getValues().map(function (r) { return String(r[0]).trim(); }).filter(String);
+      else if (t === C.VALUE_IN_LIST) cols[i].options = a[0].map(String);
+      else if (t === C.CHECKBOX) cols[i].type = 'bool';
+      else if (t === C.DATE_IS_VALID_DATE || String(t).indexOf('DATE') === 0) cols[i].type = 'date';
+      else if (String(t).indexOf('NUMBER') === 0) cols[i].type = 'number';
+    });
+  }
+
+  const n = Math.max(sh.getLastRow() - 1, 0);
+  const vals = n ? sh.getRange(2, 1, n, lastCol).getValues() : [];
+  const rows = [];
+  vals.forEach(function (r, i) {
+    r.forEach(function (v, j) { if (v instanceof Date && !cols[j].type) cols[j].type = 'date'; });
+    const empty = r.every(function (v, j) { return cols[j].auto || v === '' || v === null || v === false; });
+    if (!empty) rows.push({ row: i + 2, v: r.map(cell_) });
+  });
+  return { name: name, cols: cols, rows: rows };
+}
+
+function table_(name) {
+  if (TABLES.indexOf(name) < 0) throw new Error('Unknown tab: ' + name);
+  return readTable_(name);
+}
+
+function writeRecord_(sh, cols, row, values) {
+  cols.forEach(function (c, j) {
+    if (c.auto || !(c.name in values)) return;
+    let v = values[c.name];
+    if (c.type === 'bool') v = !!v;
+    else if (v === '' || v === null || v === undefined) v = '';
+    else if (c.type === 'date') v = toDate_(v);
+    else if (c.type === 'number' || c.fmt === 'euro' || c.fmt === 'percent') {
+      const num = Number(v);
+      if (!isFinite(num)) throw new Error('"' + c.name + '" must be a number.');
+      v = num;
+    }
+    sh.getRange(row, j + 1).setValue(v);
+  });
+}
+
+function checkRecord_(sh, t, row, orig) {
+  row = Number(row);
+  if (!row || row < 2 || row > sh.getMaxRows()) throw new Error('This item no longer exists. Reload the app.');
+  const cur = sh.getRange(row, 1, 1, t.cols.length).getValues()[0].map(cell_);
+  const same = t.cols.every(function (c, j) {
+    if (c.auto) return true;
+    const a = cur[j], b = orig[j];
+    if (typeof a === 'number' || typeof b === 'number') return Math.abs(num_(a) - num_(b)) < 0.0005;
+    if (typeof a === 'boolean' || typeof b === 'boolean') return !!a === !!b;
+    return String(a == null ? '' : a) === String(b == null ? '' : b);
+  });
+  if (!same) throw new Error('This item was changed in the Sheet meanwhile. Reload the app and try again.');
+  return row;
+}
+
+function addRecord(name, values) {
+  return withLock_(function () {
+    const t = table_(name), sh = sheet_(name);
+    const key = t.cols.findIndex(function (c) { return !c.auto; });
+    const row = firstEmptyRow_(sh, key);
+    if (row > sh.getMaxRows()) sh.insertRowsAfter(sh.getMaxRows(), 100);
+    writeRecord_(sh, t.cols, row, values);
+    SpreadsheetApp.flush();
+    return true;
+  });
+}
+
+function updateRecord(name, row, orig, values) {
+  return withLock_(function () {
+    const t = table_(name), sh = sheet_(name);
+    const r = checkRecord_(sh, t, row, orig);
+    const keyCol = KEY_COL[name] || 'Title';
+    const ti = t.cols.findIndex(function (c) { return c.name === keyCol; });
+    const oldTitle = ti > -1 ? String(orig[ti] || '').trim() : '';
+    const gi = name === 'Gigs' ? t.cols.findIndex(function (c) { return c.name === 'Gig'; }) : -1;
+    const oldGig = gi > -1 ? String(sh.getRange(r, gi + 1).getDisplayValue()) : '';
+    writeRecord_(sh, t.cols, r, values);
+    // A gig whose date or name changed keeps its money: "Related to" follows the new label.
+    if (gi > -1) {
+      SpreadsheetApp.flush();
+      const newGig = String(sh.getRange(r, gi + 1).getDisplayValue());
+      if (oldGig && newGig && oldGig !== newGig) renameEverywhere_('Gigs', oldGig, newGig);
+    }
+    // A renamed track or release keeps its links: tracklists, splits and money follow the new name.
+    if (oldTitle && values[keyCol] && String(values[keyCol]).trim() !== oldTitle) renameEverywhere_(name, oldTitle, String(values[keyCol]).trim());
+    SpreadsheetApp.flush();
+    return true;
+  });
+}
+
+function renameEverywhere_(name, oldT, newT) {
+  const tab = function (n) { const ss = SpreadsheetApp.getActiveSpreadsheet(); return n === 'Money' ? (ss.getSheetByName('Finances') || ss.getSheetByName('Money')) : ss.getSheetByName(n); };
+  // Names also live inside lists like "PALLADIAN, Frameworks" or "Gabriele Mariotti, Salvatore Sapienza": swap only whole names.
+  const swapIn = function (sheetName, colName, from, to) {
+    const sh = tab(sheetName); if (!sh || sh.getLastRow() < 2) return;
+    const c = headers_(sh)[colName]; if (c === undefined) return;
+    const esc = from.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const re = new RegExp('(^|,\\s*|\\s&\\s|\\sand\\s|\\sfeat\\.?\\s|\\sx\\s)' + esc + '(?=$|\\s*,|\\s&\\s|\\sand\\s|\\sfeat|\\sx\\s)', 'gi');
+    const rg = sh.getRange(2, c + 1, sh.getLastRow() - 1, 1), v = rg.getValues();
+    let changed = false;
+    v.forEach(function (r) { const nv = String(r[0]).replace(re, function (m, pre) { return pre + to; }); if (nv !== String(r[0])) { r[0] = nv; changed = true; } });
+    if (changed) rg.setValues(v);
+  };
+  const swap = function (sheetName, colName, from, to) {
+    const sh = tab(sheetName); if (!sh || sh.getLastRow() < 2) return;
+    const c = headers_(sh)[colName]; if (c === undefined) return;
+    const rg = sh.getRange(2, c + 1, sh.getLastRow() - 1, 1), v = rg.getValues();
+    let changed = false;
+    v.forEach(function (r) { if (String(r[0]).trim() === from) { r[0] = to; changed = true; } });
+    if (changed) rg.setValues(v);
+  };
+  if (name === 'Tracks') {
+    swap('Tracklists', 'Track', oldT, newT);
+    swap('Splits', 'Track', oldT, newT);
+    swap('Credits', 'Track', oldT, newT);
+    swap('Money', 'Related to', 'Track: ' + oldT, 'Track: ' + newT);
+  } else if (name === 'Releases') {
+    swap('Tracklists', 'Release', oldT, newT);
+    swap('Money', 'Related to', 'Release: ' + oldT, 'Release: ' + newT);
+  } else if (name === 'Gigs') {
+    swap('Money', 'Related to', 'Gig: ' + oldT, 'Gig: ' + newT);
+    swap('Setlists', 'Gig', oldT, newT);
+  } else if (name === 'Artists') {
+    swapIn('Tracks', 'Artist', oldT, newT); swapIn('Tracks', 'Remix by', oldT, newT); swapIn('Releases', 'Artist', oldT, newT);
+    swap('Splits', 'Rights holder', oldT, newT);
+    swap('Credits', 'Name', oldT, newT);
+  } else if (name === 'Labels') {
+    swapIn('Releases', 'Label', oldT, newT);
+    swap('Splits', 'Rights holder', oldT, newT);
+  } else if (name === 'Contacts') {
+    // A person renamed in Contacts keeps their splits, credits, band membership and label contact.
+    swap('Splits', 'Rights holder', oldT, newT);
+    swap('Credits', 'Name', oldT, newT);
+    swapIn('Artists', 'Members (real names)', oldT, newT);
+    swap('Labels', 'Contact', oldT, newT);
+  }
+}
+
+// New names typed in a song's splits or credits are added where they belong, so every name lives in one place:
+// people → Contacts (with a role), labels → Labels, artists → Artists. Names already there are skipped.
+// list: [{tab: 'Contacts'|'Labels'|'Artists', name, role, note}]
+function addNames_(list) {
+  if (!list || !list.length) return;
+  const keyOf = { Contacts: 'Name', Labels: 'Label', Artists: 'Artist' };
+  list.forEach(function (p) {
+    const tabName = keyOf[p.tab] ? p.tab : 'Contacts', key = keyOf[tabName];
+    const n = String(p.name || '').trim(); if (!n) return;
+    const t = table_(tabName), sh = sheet_(tabName);
+    const ki = t.cols.findIndex(function (c) { return c.name === key; }); if (ki < 0) return;
+    if (t.rows.some(function (r) { return String(r.v[ki]).trim().toLowerCase() === n.toLowerCase(); })) return;
+    const row = firstEmptyRow_(sh, ki);
+    if (row > sh.getMaxRows()) sh.insertRowsAfter(sh.getMaxRows(), 100);
+    const v = {}; v[key] = n;
+    if (tabName === 'Contacts') v.Role = p.role || '';
+    if (tabName === 'Artists') v.Role = p.role || '';
+    v.Notes = p.note || '';
+    writeRecord_(sh, t.cols, row, v);
+    SpreadsheetApp.flush();
+  });
+}
+
+// Performance & Mechanical entered once: the app sends one form, the Sheet keeps two rows.
+function pairValues_(values, type) { const v = {}; Object.keys(values).forEach(function (k) { v[k] = values[k]; }); v.Type = type; return v; }
+
+function addSplitPair(values) {
+  return withLock_(function () {
+    const t = table_('Splits'), sh = sheet_('Splits');
+    const key = t.cols.findIndex(function (c) { return !c.auto; });
+    ['Performance', 'Mechanical'].forEach(function (type) {
+      const row = firstEmptyRow_(sh, key);
+      if (row > sh.getMaxRows()) sh.insertRowsAfter(sh.getMaxRows(), 100);
+      writeRecord_(sh, t.cols, row, pairValues_(values, type));
+    });
+    SpreadsheetApp.flush();
+    return true;
+  });
+}
+
+// Edits a Performance + Mechanical pair. With no second row, the edited row becomes the pair.
+// Choosing a single type again splits the pair: the first row takes that type, the second is left as it was.
+function updateSplitPair(row, orig, row2, orig2, values) {
+  return withLock_(function () {
+    const t = table_('Splits'), sh = sheet_('Splits');
+    const r1 = checkRecord_(sh, t, row, orig), r2 = row2 ? checkRecord_(sh, t, row2, orig2) : null;
+    if (values.Type !== 'Performance & Mechanical') { writeRecord_(sh, t.cols, r1, values); SpreadsheetApp.flush(); return true; }
+    writeRecord_(sh, t.cols, r1, pairValues_(values, 'Performance'));
+    if (r2) writeRecord_(sh, t.cols, r2, pairValues_(values, 'Mechanical'));
+    else {
+      const key = t.cols.findIndex(function (c) { return !c.auto; });
+      const row3 = firstEmptyRow_(sh, key);
+      if (row3 > sh.getMaxRows()) sh.insertRowsAfter(sh.getMaxRows(), 100);
+      writeRecord_(sh, t.cols, row3, pairValues_(values, 'Mechanical'));
+    }
+    SpreadsheetApp.flush();
+    return true;
+  });
+}
+
+function deleteSplitPair(row, orig, row2, orig2) {
+  return withLock_(function () {
+    const t = table_('Splits'), sh = sheet_('Splits');
+    const r1 = checkRecord_(sh, t, row, orig), r2 = checkRecord_(sh, t, row2, orig2);
+    sh.deleteRow(Math.max(r1, r2)); sh.deleteRow(Math.min(r1, r2));
+    SpreadsheetApp.flush();
+    return true;
+  });
+}
+
+// Rows of one track in a tab (Splits, Credits): read as {row, values by header}.
+function rowsFor_(sh, keyName, key) {
+  const h = headers_(sh), last = sh.getLastRow(), kc = h[keyName];
+  if (last < 2 || kc === undefined) return [];
+  return sh.getRange(2, 1, last - 1, sh.getLastColumn()).getValues().map(function (r, i) { return { row: i + 2, r: r }; })
+    .filter(function (x) { return String(x.r[kc]).trim() === String(key).trim(); });
+}
+function sigOf_(sh, list, cols) {
+  const h = headers_(sh);
+  return list.map(function (x) { return cols.map(function (c) { const v = x.r[h[c]]; return typeof v === 'number' ? String(Math.round(v * 10000)) : String(v).trim().toLowerCase(); }).join('~'); }).sort().join('|');
+}
+function replaceRows_(sh, keyName, key, items) {
+  const h = headers_(sh), width = sh.getLastColumn();
+  rowsFor_(sh, keyName, key).map(function (x) { return x.row; }).sort(function (a, b) { return b - a; }).forEach(function (r) { sh.deleteRow(r); });
+  if (!items.length) return;
+  const out = items.map(function (it) { const row = new Array(width).fill(''); row[h[keyName]] = key; Object.keys(it).forEach(function (k) { if (h[k] !== undefined) row[h[k]] = it[k]; }); return row; });
+  // first empty row in the key column (not getLastRow: a formula column like "Check (auto)" reaches the bottom of the tab)
+  const start = firstEmptyRow_(sh, h[keyName]);
+  if (start + out.length - 1 > sh.getMaxRows()) sh.insertRowsAfter(sh.getMaxRows(), out.length + 50);
+  sh.getRange(start, 1, out.length, width).setValues(out);
+}
+
+// A track edited on its page: its fields, splits and credits saved together.
+// sigS / sigC: the splits and credits the app showed, so a change made meanwhile isn't overwritten.
+function saveTrackFull(row, orig, values, splits, credits, sigS, sigC, newPeople) {
+  const title0 = String(orig[table_('Tracks').cols.findIndex(function (c) { return c.name === 'Title'; })] || '').trim();
+  const sp = sheet_('Splits'), cr = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('Credits');
+  const holder = headers_(sp)['Rights holder'] !== undefined ? 'Rights holder' : 'Person';
+  withLock_(function () {
+    if (sigS !== null && sigOf_(sp, rowsFor_(sp, 'Track', title0), [holder, 'Share', 'Type']) !== sigS) throw new Error('The splits of this track were changed meanwhile. Reload and try again.');
+    if (cr && sigC !== null && sigOf_(cr, rowsFor_(cr, 'Track', title0), ['Role', 'Name', 'Notes']) !== sigC) throw new Error('The credits of this track were changed meanwhile. Reload and try again.');
+  });
+  updateRecord('Tracks', row, orig, values);
+  const title = String(values.Title || title0).trim();
+  return withLock_(function () {
+    addNames_(newPeople);
+    if (splits) replaceRows_(sp, 'Track', title, splits.map(function (x) { const o = { Share: x.share, Type: x.type }; o[holder] = x.holder; return o; }));
+    if (cr && credits) replaceRows_(cr, 'Track', title, credits.map(function (x) { return { Role: x.role, Name: x.name, Notes: x.notes || '' }; }));
+    SpreadsheetApp.flush();
+    return true;
+  });
+}
+
+// Setlist of one gig, saved in one go: its old rows in the Setlists tab are replaced by the new order.
+// items: [{track, notes}]. 'before' is the list the app showed, so two people editing at once don't overwrite each other.
+function saveSetlist(gig, items, before) {
+  return withLock_(function () {
+    const sh = sheet_('Setlists'), h = headers_(sh), last = sh.getLastRow();
+    const gc = h['Gig'], nc = h['#'], tc = h['Track'], oc = h['Notes'];
+    const rows = last > 1 ? sh.getRange(2, 1, last - 1, sh.getLastColumn()).getValues() : [];
+    const mine = [];
+    rows.forEach(function (r, i) { if (String(r[gc]).trim() === String(gig).trim()) mine.push({ row: i + 2, n: Number(r[nc]) || 0, track: String(r[tc]) }); });
+    const now = mine.slice().sort(function (a, b) { return a.n - b.n; }).map(function (x) { return x.track; }).join('|');
+    if (before !== undefined && before !== null && now !== String(before)) throw new Error('This setlist was changed meanwhile. Reload and try again.');
+    mine.map(function (x) { return x.row; }).sort(function (a, b) { return b - a; }).forEach(function (r) { sh.deleteRow(r); });
+    if (items.length) {
+      const width = sh.getLastColumn(), out = items.map(function (it, i) {
+        const row = new Array(width).fill('');
+        row[gc] = gig; row[nc] = i + 1; row[tc] = it.track; if (oc !== undefined) row[oc] = it.notes || '';
+        return row;
+      });
+      const start = firstEmptyRow_(sh, gc);
+      if (start + out.length - 1 > sh.getMaxRows()) sh.insertRowsAfter(sh.getMaxRows(), out.length + 50);
+      sh.getRange(start, 1, out.length, width).setValues(out);
+    }
+    SpreadsheetApp.flush();
+    return true;
+  });
+}
+
+function deleteRecord(name, row, orig) {
+  return withLock_(function () {
+    const t = table_(name), sh = sheet_(name);
+    sh.deleteRow(checkRecord_(sh, t, row, orig));
+    SpreadsheetApp.flush();
+    return true;
+  });
+}
