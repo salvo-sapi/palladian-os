@@ -75,6 +75,13 @@
   @media (min-width:900px){
     .pair{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:stretch}
     .pair>.card{height:440px;min-height:0;overflow:hidden}
+    .pair.three{grid-template-columns:minmax(0,1.25fr) minmax(0,.8fr) minmax(0,1fr)}
+    .pair.three>.card:first-child .ybars{flex:1 1 auto;min-height:0;align-items:stretch}
+    .pair.three>.card:first-child .ybar{display:flex;flex-direction:column;justify-content:flex-end}
+    .pair.three>.card:first-child .ybar .yb{flex:1 1 auto;height:auto;min-height:56px}
+    .pair.three .kpis.kpis4{grid-template-columns:repeat(2,minmax(0,1fr))}
+    .pair .ylist .chips{flex:1 1 auto;min-height:0;overflow-y:auto;flex-direction:column;flex-wrap:nowrap;gap:6px;margin-right:-6px;padding-right:6px}
+    .pair .ylist .chips .tag{align-self:stretch;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:0 0 auto;padding:8px 10px}
     .pair>.card:first-child .chips{flex:1 1 auto;min-height:0;overflow-y:auto;align-content:flex-start}
     .pair>.card:last-child .yrs{flex:1 1 auto;min-height:0;align-items:stretch}
     .pair>.card:last-child .yr{justify-content:flex-end}
@@ -1535,6 +1542,7 @@
     } else html += '<div class="small muted" style="font-weight:600;letter-spacing:.08em">PAST · ' + past.length + '</div>' + (past.map(function (r) { return gigCard(g, r, true); }).join('') || '<div class="muted s13">No past gigs.</div>');
     var gi = ci(g, 'Gig name');
     document.getElementById('g-list').innerHTML = draftCard('rec:Gigs:new', function (d) { return d.v[gi] || 'New gig'; }, 'newRecord(\'Gigs\')') + html;
+    splitPairs($('g-list'), 'Gigs');
     renderContacts();
     if (gigFilter !== 'Past') drawGigMap();
   }
@@ -1542,6 +1550,20 @@
 
   /* ---------- gigs by year (same layout as Music › Overview) ---------- */
   var GY = new Date().getFullYear();
+  // Computer: the year's list of gigs/releases moves into its own column between the two charts.
+  function splitPairs(root, what) {
+    if (!desktop || !root) return;
+    root.querySelectorAll('.pair').forEach(function (p) {
+      var yc = p.children[0]; if (!yc || p.querySelector('.ylist')) return;
+      var y = (yc.querySelector('.num') || {}).textContent || '';
+      var list = yc.querySelector('.chips'), empty = !list && yc.querySelector(':scope > .s13.muted');
+      var mid = document.createElement('div'); mid.className = 'card stack ylist'; mid.style.gap = '10px';
+      mid.innerHTML = '<div class="row"><h2>' + esc(what) + ' in ' + esc(y) + '</h2><span class="s13 muted">' + (list ? list.children.length : 0) + '</span></div>';
+      if (list) mid.appendChild(list); else mid.insertAdjacentHTML('beforeend', '<div class="s13 muted">' + (empty ? empty.textContent : 'Nothing in ' + esc(y) + '.') + '</div>');
+      if (empty) empty.remove();
+      p.insertBefore(mid, yc.nextSibling); p.classList.add('three');
+    });
+  }
   function shiftGigYear(n) { GY += n; renderGigs(); }
   function setGigYear(y) { GY = y; renderGigs(); }
   // Gigs that count: dated and not cancelled (planned ones included).
@@ -2285,6 +2307,7 @@
       html = '<div class="row"><h1>Demos</h1><button class="iconbtn plus" onclick="newDemo()" aria-label="New demo">+</button></div>' + musicTabs() + demosHtml();
     }
     el.innerHTML = html;
+    splitPairs(el, 'Releases');
     markSubnav();
   }
   function artistInfo(f) {
