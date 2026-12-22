@@ -692,13 +692,15 @@
   function load(after) {
     var shown = !!D; if (shown) busy(true, 'Updating…');
     var end = function () { if (shown) { shown = false; busy(false); } };
-    google.script.run.withSuccessHandler(function (d) { end();
+    google.script.run.withSuccessHandler(function (d) { end(); applyData(d, after); })
+      .withFailureHandler(function (e) { end(); fail('Couldn\'t read the Sheet: ' + e.message); }).api('getData', []);
+  }
+  function applyData(d, after) {
       if (!d) { fail('The Sheet sent back no data. Reload the page.'); return; }
       var first = !D;
       D = d; document.getElementById('loading').classList.add('hidden'); render(); if (first) NAV.replace = true;
       if (first && !after) restoreFromAddress(function () { NAV.replace = true; show(view); }); else show(after || view);
       if (first) { resetForm(); applyEntryDraft(); }
-    }).withFailureHandler(function (e) { end(); fail('Couldn\'t read the Sheet: ' + e.message); }).api('getData', []);
   }
   function fail(msg) {
     if (!D) document.getElementById('loading').innerHTML = '<div class="busycard err" style="font-weight:500">' + esc(msg) + '</div>';
@@ -712,15 +714,16 @@
       if (done) return; done = true; btn.disabled = false; btn.textContent = label; busy(false);
       errEl.textContent = 'This is taking too long. Check the Sheet: if the change is there, reload the app.';
     }, 30000);
-    var run = google.script.run.withSuccessHandler(function () {
+    var run = google.script.run.withSuccessHandler(function (res) {
       if (done) return; done = true; clearTimeout(dog); btn.disabled = false; btn.textContent = label; busy(false);
-      toast(okMsg); if (onOk) onOk(); NAV.replace = true; load(after);
+      toast(okMsg); if (onOk) onOk(); NAV.replace = true;
+      if (res && res.data) applyData(res.data, after); else load(after);
     }).withFailureHandler(function (e) {
       if (done) return; done = true; clearTimeout(dog); btn.disabled = false; btn.textContent = label; busy(false);
       errEl.textContent = e.message;
     });
     // every server function goes through one entry point (api), so the starter script never has to change
-    run.api(method, args || []);
+    run.api('saveAndLoad', [method, args || []]);
   }
 
   /* ---------- navigation ---------- */

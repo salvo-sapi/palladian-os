@@ -63,6 +63,16 @@ function firstEmptyRow_(sh, colIndex0, startRow) {
 
 /* ---------- read everything the app needs ---------- */
 
+// One trip instead of two: run a save, then send the fresh data back in the same call.
+function saveAndLoad(method, args) {
+  const fns = { addEntry: addEntry, addRecord: addRecord, addSettle: addSettle, addSplitPair: addSplitPair, deleteEntry: deleteEntry,
+    deleteRecord: deleteRecord, deleteSplitPair: deleteSplitPair, saveSetlist: saveSetlist, saveTrackFull: saveTrackFull,
+    updateEntry: updateEntry, updateRecord: updateRecord, updateSplitPair: updateSplitPair };
+  if (!fns[method]) throw new Error('Unknown action: ' + method);
+  const result = fns[method].apply(null, args || []);
+  return { result: result, data: getData() };
+}
+
 function getData() {
   const settings = sheet_('Settings');
   const sm = headers_(settings);
