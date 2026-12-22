@@ -193,6 +193,11 @@
   .dhead span{background:var(--grey);color:var(--text);border-radius:999px;padding:1px 8px;font-size:11px;letter-spacing:0}
   .dplay{width:32px;height:32px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:var(--grey);color:var(--text);font-size:11px;text-decoration:none;flex-shrink:0}
   .dplay:hover{background:var(--pink);color:#111}
+  #busy{position:fixed;inset:0;z-index:200;display:flex;align-items:center;justify-content:center;background:rgba(6,7,9,.35);opacity:0;pointer-events:none;transition:opacity .15s}
+  #busy.on{opacity:1;pointer-events:auto}
+  .busycard{display:flex;align-items:center;gap:12px;background:var(--card,#1E2026);border:1px solid var(--line);border-radius:14px;padding:14px 20px;font-weight:600;box-shadow:0 18px 50px rgba(0,0,0,.45)}
+  .spin{width:18px;height:18px;border-radius:50%;border:2px solid var(--line2);border-top-color:var(--pink);animation:spin .8s linear infinite}
+  @keyframes spin{to{transform:rotate(360deg)}}
   .slpause{display:flex;align-items:center;gap:10px;color:var(--muted);font-size:12px;letter-spacing:.08em;text-transform:uppercase;padding:8px 0;break-inside:avoid}
   .slpause:before,.slpause:after{content:'';flex:1;border-top:1px dashed var(--line2)}
   .slrow-pause .slnote{font-style:italic}
@@ -646,15 +651,32 @@
     return '<div class="gcard draftcard" onclick="' + onclick + '"><div class="grow"><div class="title" style="font-weight:600">✎ ' + esc(title(d) || 'Unsaved draft') + '</div><div class="small muted">Draft, not saved yet · tap to continue</div></div><span style="color:var(--pink)">›</span></div>';
   }
 
+  /* ---------- busy pop-up: shown while saving or reloading from the Sheet ---------- */
+  var BUSY = { n: 0, t: null };
+  function busy(on, msg) {
+    var el = document.getElementById('busy');
+    if (!el) { el = document.createElement('div'); el.id = 'busy'; el.innerHTML = '<div class="busycard"><span class="spin"></span><span id="busy-msg"></span></div>'; document.body.appendChild(el); }
+    if (on) {
+      BUSY.n++; document.getElementById('busy-msg').textContent = msg || 'Loading…';
+      // short operations don't flash the pop-up
+      if (!BUSY.t && !el.classList.contains('on')) BUSY.t = setTimeout(function () { BUSY.t = null; if (BUSY.n > 0) el.classList.add('on'); }, 180);
+    } else {
+      BUSY.n = Math.max(0, BUSY.n - 1);
+      if (!BUSY.n) { clearTimeout(BUSY.t); BUSY.t = null; el.classList.remove('on'); }
+    }
+  }
+
   /* ---------- load ---------- */
   function load(after) {
-    google.script.run.withSuccessHandler(function (d) {
+    var shown = !!D; if (shown) busy(true, 'Updating…');
+    var end = function () { if (shown) { shown = false; busy(false); } };
+    google.script.run.withSuccessHandler(function (d) { end();
       if (!d) { fail('The Sheet sent back no data. Reload the page.'); return; }
       var first = !D;
       D = d; document.getElementById('loading').classList.add('hidden'); render(); if (first) NAV.replace = true;
       if (first && !after) restoreFromAddress(function () { NAV.replace = true; show(view); }); else show(after || view);
       if (first) { resetForm(); applyEntryDraft(); }
-    }).withFailureHandler(function (e) { fail('Couldn\'t read the Sheet: ' + e.message); }).api('getData', []);
+    }).withFailureHandler(function (e) { end(); fail('Couldn\'t read the Sheet: ' + e.message); }).api('getData', []);
   }
   function fail(msg) {
     if (!D) document.getElementById('loading').innerHTML = '<span class="err">' + esc(msg) + '</span>';
@@ -663,16 +685,16 @@
   // Save, then re-read the Sheet. A watchdog stops the button from spinning forever.
   function serverCall(method, args, btn, errEl, okMsg, after, onOk) {
     var done = false, label = btn.textContent;
-    btn.disabled = true; btn.textContent = 'Saving…';
+    btn.disabled = true; btn.textContent = 'Saving…'; busy(true, 'Saving…');
     var dog = setTimeout(function () {
-      if (done) return; done = true; btn.disabled = false; btn.textContent = label;
+      if (done) return; done = true; btn.disabled = false; btn.textContent = label; busy(false);
       errEl.textContent = 'This is taking too long. Check the Sheet: if the change is there, reload the app.';
     }, 30000);
     var run = google.script.run.withSuccessHandler(function () {
-      if (done) return; done = true; clearTimeout(dog); btn.disabled = false; btn.textContent = label;
+      if (done) return; done = true; clearTimeout(dog); btn.disabled = false; btn.textContent = label; busy(false);
       toast(okMsg); if (onOk) onOk(); NAV.replace = true; load(after);
     }).withFailureHandler(function (e) {
-      if (done) return; done = true; clearTimeout(dog); btn.disabled = false; btn.textContent = label;
+      if (done) return; done = true; clearTimeout(dog); btn.disabled = false; btn.textContent = label; busy(false);
       errEl.textContent = e.message;
     });
     // every server function goes through one entry point (api), so the starter script never has to change
