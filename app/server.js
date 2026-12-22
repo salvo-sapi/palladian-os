@@ -403,6 +403,10 @@ function addGigContacts_(values) {
   addNames_([['Promoter', 'Promoter'], ['Venue contact', 'Venue manager']].filter(function (x) { return values[x[0]]; }).map(function (x) {
     return { tab: 'Contacts', name: values[x[0]], role: x[1], note: 'Added from the gig ' + gig };
   }));
+  // Artists in "With" get their own artist page: new names go to the Artists tab.
+  if (values.With) addNames_(String(values.With).split(/\s*,\s*|\s+&\s+/).filter(String).map(function (n) {
+    return { tab: 'Artists', name: n, role: 'Played with', note: '' };
+  }));
 }
 
 // Two values from the Sheet / the app are the same (numbers within rounding, empty = empty, text trimmed).
