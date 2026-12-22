@@ -337,7 +337,7 @@ function addRecord(name, values) {
     const row = firstEmptyRow_(sh, key);
     if (row > sh.getMaxRows()) sh.insertRowsAfter(sh.getMaxRows(), 100);
     writeRecord_(sh, t.cols, row, values);
-    if (name === 'Gigs') addGigContacts_(values);
+    if (name === 'Gigs') { addGigContacts_(values); gigCoords_(sh, row, values); }
     if (name === 'Tracks') defaultCredits_(values.Title, values.Artist, values['Remix by'], values.Status);
     SpreadsheetApp.flush();
     return true;
@@ -369,6 +369,25 @@ function defaultCredits_(title, artist, remixBy, status) {
 }
 
 // A promoter or venue contact typed on a gig who isn't in Contacts yet is added there with that role.
+// Puts a gig on the map: when the place changed (or there is no pin yet) and nobody typed coordinates,
+// look up the venue in its city; with no venue, or if the venue isn't found, use the city itself.
+function gigCoords_(sh, row, changed) {
+  try {
+    const h = headers_(sh); if (h.Coordinates === undefined) return;
+    const get = function (k) { return h[k] === undefined ? '' : String(sh.getRange(row, h[k] + 1).getDisplayValue()).trim(); };
+    const placeChanged = ['Venue', 'City', 'Country'].some(function (k) { return k in changed; });
+    if ('Coordinates' in changed) return;
+    if (get('Coordinates') && !placeChanged) return;
+    const venue = get('Venue').replace(/\?+/g, '').trim(), city = get('City'), country = get('Country');
+    if (!city && !country) return;
+    const geo = Maps.newGeocoder();
+    const look = function (q) { const res = geo.geocode(q); return res && res.status === 'OK' && res.results.length ? res.results[0].geometry.location : null; };
+    const where = [city, country].filter(String).join(', ');
+    const loc = (venue && look(venue + ', ' + where)) || look(where);
+    if (loc) sh.getRange(row, h.Coordinates + 1).setValue(loc.lat.toFixed(5) + ', ' + loc.lng.toFixed(5));
+  } catch (e) { /* the map just skips this gig */ }
+}
+
 function addGigContacts_(values) {
   const gig = [values['Gig name'], values.Venue].filter(Boolean).join(' · ');
   addNames_([['Promoter', 'Promoter'], ['Venue contact', 'Venue manager']].filter(function (x) { return values[x[0]]; }).map(function (x) {
@@ -415,7 +434,7 @@ function updateRecord(name, row, orig, values) {
     const gi = name === 'Gigs' ? t.cols.findIndex(function (c) { return c.name === 'Gig'; }) : -1;
     const oldGig = gi > -1 ? String(sh.getRange(r, gi + 1).getDisplayValue()) : '';
     writeRecord_(sh, t.cols, r, ch.values);
-    if (name === 'Gigs') addGigContacts_(Object.assign({}, values, ch.values));
+    if (name === 'Gigs') { addGigContacts_(Object.assign({}, values, ch.values)); gigCoords_(sh, r, ch.values); }
     if (name === 'Tracks' && 'Status' in ch.values && /released/i.test(String(ch.values.Status))) {
       const full = {}; t.cols.forEach(function (c, j) { full[c.name] = c.name in values ? values[c.name] : orig[j]; });
       defaultCredits_(full.Title, full.Artist, full['Remix by'], 'Released');
