@@ -271,6 +271,7 @@
   .gighead{display:flex;gap:18px;align-items:center}
   .art.gflyer{width:120px;height:150px;border-radius:12px;font-size:28px}
   @media (max-width:899px){ .art.gflyer{width:92px;height:116px} }
+  .art svg.mic{width:1em;height:1em}
   .art img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
   .art.l{width:88px;height:88px;font-size:32px;border-radius:12px}
   .art.xl{width:100%;height:auto;aspect-ratio:1/1;font-size:64px;border-radius:16px;max-width:520px}
@@ -919,7 +920,7 @@
   function evRow(e, showDate) {
     var p = e.date.split('-'), gig = e.kind === 'gig';
     var attrs = gig ? ' onclick="' + e.go + '"' : ' data-go="rel" data-k="' + esc(e.key) + '"';
-    return '<div class="item"' + attrs + '><div class="gdate"><div class="m" style="color:' + (gig ? 'var(--pink)' : 'var(--blue)') + '">' + MONTHS[+p[1] - 1].slice(0, 3).toUpperCase() + '</div><div class="d" style="font-size:19px">' + (+p[2]) + '</div></div>' + artHtml(e.art, 'ev') +
+    return '<div class="item"' + attrs + '><div class="gdate"><div class="m" style="color:' + (gig ? 'var(--pink)' : 'var(--blue)') + '">' + MONTHS[+p[1] - 1].slice(0, 3).toUpperCase() + '</div><div class="d" style="font-size:19px">' + (+p[2]) + '</div></div>' + artHtml(e.art, 'ev', null, null, gig ? MIC : '') +
       '<div class="grow"><div class="title">' + esc(e.title) + '</div><div class="small muted">' + (gig ? 'Gig' : 'Release') + (e.sub ? ' · ' + esc(e.sub) : '') + (showDate ? ' · ' + esc(daysAway(e.date)) : '') + '</div></div><span class="muted">›</span></div>';
   }
   function daysAway(iso) {
@@ -1369,7 +1370,7 @@
   function gigCard(g, r, past) {
     var d = val(g, r, 'Date'), p = d ? d.split('-') : ['', '', ''];
     var fee = val(g, r, 'Fee (€)');
-    return '<div class="gcard' + (past ? ' past' : '') + '" onclick="openGig(' + r.row + ')"><div class="gdate"><div class="m">' + (d ? MONTHS[+p[1] - 1].slice(0, 3).toUpperCase() : '—') + '</div><div class="d">' + (d ? +p[2] : '') + '</div></div>' + artHtml(gigFlyer(g, r), 'gfly') +
+    return '<div class="gcard' + (past ? ' past' : '') + '" onclick="openGig(' + r.row + ')"><div class="gdate"><div class="m">' + (d ? MONTHS[+p[1] - 1].slice(0, 3).toUpperCase() : '—') + '</div><div class="d">' + (d ? +p[2] : '') + '</div></div>' + artHtml(gigFlyer(g, r), 'gfly', null, null, MIC) +
       '<div class="grow"><div class="title" style="font-weight:600">' + esc(val(g, r, 'Gig name') || val(g, r, 'Venue') || 'Untitled gig') + '</div><div class="small muted">' + esc([val(g, r, 'Venue'), gigPlace(g, r)].filter(Boolean).join(' · ')) + '</div></div>' +
       '<div class="stack" style="gap:6px;align-items:flex-end">' + statusTag(val(g, r, 'Status')) + '<span class="s13" style="font-weight:600">' + (fee !== '' ? eur(fee) : '') + '</span></div></div>';
   }
@@ -1734,7 +1735,7 @@
     var detailsCard = '<div class="card stack" style="gap:0"><h2 style="margin-bottom:6px">Details</h2>' + (details || '<div class="s13 muted">No details yet. Tap Edit to add slot, show type, set length and fee.</div>') + '</div>';
     el.innerHTML =
       '<div class="row"><button class="iconbtn" onclick="goBack()" aria-label="Back">‹</button><div class="row" style="gap:8px">' + statusTag(val(g, r, 'Status')) + '<a href="#" class="elink" onclick="startEdit(\'Gigs\',' + r.row + ');return false">Edit</a></div></div>' +
-      (flyer ? '<div class="gighead"><a class="art gflyer" href="' + esc(val(g, r, 'Flyer link')) + '" target="_blank" rel="noopener"><img src="' + esc(flyer) + '" alt="Flyer" onerror="this.remove()">♪</a>' : '') +
+      (flyer ? '<div class="gighead"><a class="art gflyer" href="' + esc(val(g, r, 'Flyer link')) + '" target="_blank" rel="noopener"><img src="' + esc(flyer) + '" alt="Flyer" onerror="this.remove()">' + MIC + '</a>' : '') +
       '<div class="stack" style="gap:6px;min-width:0"><div class="s13 muted">' + esc(longDate(val(g, r, 'Date'))) + '</div><h1>' + esc(val(g, r, 'Gig name') || 'Untitled gig') + '</h1>' +
       ((venue || city) ? '<a href="' + maps + '" target="_blank" class="s13" style="color:var(--soft)">📍 ' + esc([venue, city].filter(Boolean).join(' · ')) + '</a>' : '') +
       '</div>' + (flyer ? '</div>' : '') +
@@ -1829,9 +1830,10 @@
     for (var i = 0; i < tl.length; i++) { if (tl[i].rec) { u = driveImg(val(trkT(), tl[i].rec, 'Artwork link')); if (u) return u; } }
     return '';
   }
-  function artHtml(url, cls, go, key) {
+  var MIC = '<svg class="mic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2.5" width="6" height="11.5" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21.5M8.5 21.5h7"/></svg>';
+  function artHtml(url, cls, go, key, ph) {
     var attrs = go ? ' data-go="' + go + '" data-k="' + esc(key) + '"' : '';
-    return '<div class="art ' + (cls || '') + '"' + attrs + '>' + (url ? '<img src="' + esc(url) + '" alt="" loading="lazy" onerror="this.remove()">' : '') + '♪</div>';
+    return '<div class="art ' + (cls || '') + '"' + attrs + '>' + (url ? '<img src="' + esc(url) + '" alt="" loading="lazy" onerror="this.remove()">' : '') + (ph || '♪') + '</div>';
   }
   function peopleLinks(s) {
     return people(s).map(function (p) { return '<span class="lnk" data-go="artist" data-k="' + esc(p) + '">' + esc(p) + '</span>'; }).join(', ');
