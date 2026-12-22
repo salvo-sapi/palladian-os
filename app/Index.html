@@ -2533,7 +2533,7 @@
       var rank = function (x) { if (k !== 'Master') return 0; var h = nm(x); if (/^palladian$/i.test(h.trim())) return 1; return isLabelName(h) ? 0 : 2; };
       var rows = groups[k].slice().sort(function (a, b) { return rank(a) - rank(b) || share(b) - share(a) || nm(a).localeCompare(nm(b)); }), ok = !check || rows.every(function (x) { return /^OK/.test(val(splits, x, check)); });
       var msg = check ? (rows.map(function (x) { return val(splits, x, check); }).filter(function (m) { return !/^OK/.test(m); })[0] || '') : '';
-      return '<div class="card" style="padding:10px 12px;background:var(--card2)"><div class="row"><span class="s13" style="font-weight:600">' + esc(k) + '</span><span class="tag ' + (ok ? 'blue' : 'warn') + '">' + (ok ? '100%' : esc(msg)) + '</span></div>' +
+      return '<div class="card" style="padding:10px 12px;background:var(--card2)"><div class="row"><span class="s13" style="font-weight:600">' + esc(k) + '</span><span class="tag ' + (ok ? 'blue' : 'warn') + '">' + (ok ? '100%' : 'Check') + '</span></div>' +
         rows.map(function (x) {
           var h = String(val(splits, x, holder) || '');
           var isLabel = k === 'Master' && !/^palladian$/i.test(h.trim()) && isLabelName(h);
@@ -2541,8 +2541,16 @@
           var m = pairs && k === 'Performance & Mechanical' ? pairs[x.row] : null;
           var ed = m ? 'editSplitPair(' + x.row + ',' + m.row + ')' : 'editRecord(\'Splits\',' + x.row + ',formBack())';
           return '<div class="kv"><span>' + name + '</span><span>' + Math.round((Number(val(splits, x, 'Share')) || 0) * 1000) / 10 + '%' + (canEd ? ' <button class="ed" onclick="' + ed + '" aria-label="Edit split">Edit</button>' : '') + '</span></div>';
-        }).join('') + '</div>';
+        }).join('') + (ok ? '' : '<div class="exw" style="margin-top:6px">' + splitWhy(k, rows, splits, holder, msg) + '</div>') + '</div>';
     }).join('') + add + '</div>';
+  }
+  // A short, plain reason under a split group that the Sheet's Check column flags.
+  function splitWhy(k, rows, splits, holder, msg) {
+    if (k !== 'Master') {
+      var missing = rows.map(function (x) { return String(val(splits, x, holder) || '').trim(); }).filter(function (h) { return h && !contactByName(h); });
+      if (missing.length) return esc(missing.join(', ')) + (missing.length === 1 ? ' isn\'t' : ' aren\'t') + ' in Contacts yet. Add ' + (missing.length === 1 ? 'them' : 'each') + ' there as Composer/Author or Publisher, with the IPI if you have it.';
+    }
+    var t = String(msg || '').toLowerCase(); return esc(t.charAt(0).toUpperCase() + t.slice(1));
   }
   function isLabelName(h) { return !artistRec(h) && (!!labelRec(h) || relT().rows.some(function (x) { return String(val(relT(), x, 'Label')).toLowerCase() === String(h).toLowerCase(); })); }
   /* ---------- names: artists, labels, people (Contacts) ---------- */
