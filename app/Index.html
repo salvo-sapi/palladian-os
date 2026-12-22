@@ -1163,6 +1163,9 @@
     out.forEach(function (x) { x.o = x.holder; x.ot = x.type; });
     var order = { Master: 0 }; order[PAIR] = 1; order.Performance = 2; order.Mechanical = 3;
     out.sort(function (a, b) { return (order[a.type] == null ? 9 : order[a.type]) - (order[b.type] == null ? 9 : order[b.type]); });
+    var rorder = creditOrder(((cr && cr.cols[ci(cr, 'Role')] || {}).options || []).slice());
+    crows = crows.slice().sort(function (a, b) { var ra = String(val(cr, a, 'Role')), rb = String(val(cr, b, 'Role')), ia = rorder.indexOf(ra), ib = rorder.indexOf(rb);
+      return creditRank(ra) - creditRank(rb) || (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib); });
     return { splits: out, credits: crows.map(function (x) { var n = String(val(cr, x, 'Name') || ''); return { role: String(val(cr, x, 'Role') || ''), name: n, o: n, notes: String(val(cr, x, 'Notes') || '') }; }), sigS: sigS, sigC: sigC };
   }
   function exSet(kind, i, k, v) {
@@ -2456,12 +2459,16 @@
   }
   // Splits of a track, grouped by right: Master (artists) · Performance and Mechanical (real people)
   // Credits tab: one row per person and role. The section only shows when the track has some (or while editing).
+  // Credits read: Produced, Co-produced, Written, then everything else in the Sheet's order.
+  function creditRank(r) { r = String(r || ''); return /^produc/i.test(r) ? 0 : /co-?\s*produc/i.test(r) ? 1 : /^writ|compos/i.test(r) ? 2 : 3; }
+  function creditOrder(list) { return list.map(function (r, i) { return { r: r, i: i }; }).sort(function (a, b) { return creditRank(a.r) - creditRank(b.r) || a.i - b.i; }).map(function (x) { return x.r; }); }
   function creditsHtml(title, ed) {
     var c = T('Credits'); if (!c) return '';
     var rows = c.rows.filter(function (x) { return String(val(c, x, 'Track')) === String(title); });
     if (!rows.length && !ed) return '';
     var order = ((c.cols[ci(c, 'Role')] || {}).options || []).slice(), by = {};
     rows.forEach(function (x) { var k = String(val(c, x, 'Role') || 'Other'); (by[k] = by[k] || []).push(x); if (order.indexOf(k) < 0) order.push(k); });
+    order = creditOrder(order);
     var body = order.filter(function (k) { return by[k]; }).map(function (k) {
       return '<div class="kv"><span>' + esc(k) + '</span><span style="text-align:right">' + by[k].map(function (x) {
         var n = String(val(c, x, 'Name') || ''), link = artistRec(n) ? '<span class="lnk" data-go="artist" data-k="' + esc(n) + '">' + esc(n) + '</span>' : esc(n);
