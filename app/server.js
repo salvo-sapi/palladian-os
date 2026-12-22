@@ -537,6 +537,18 @@ function saveSetlist(gig, items, before) {
     rows.forEach(function (r, i) { if (String(r[gc]).trim() === String(gig).trim()) mine.push({ row: i + 2, n: Number(r[nc]) || 0, track: String(r[tc]) }); });
     const now = mine.slice().sort(function (a, b) { return a.n - b.n; }).map(function (x) { return x.track; }).join('|');
     if (before !== undefined && before !== null && now !== String(before)) throw new Error('This setlist was changed meanwhile. Reload and try again.');
+    // Songs typed in the setlist that aren't in Songs yet are saved there as demos first.
+    const tt = table_('Tracks'), ti = tt.cols.findIndex(function (c) { return c.name === 'Title'; });
+    const known = {}; tt.rows.forEach(function (r) { known[String(r.v[ti]).trim().toLowerCase()] = true; });
+    const tsh = sheet_('Tracks');
+    items.forEach(function (it) {
+      const t = String(it.track || '').trim(); if (!t || known[t.toLowerCase()]) return;
+      known[t.toLowerCase()] = true;
+      const row = firstEmptyRow_(tsh, ti);
+      if (row > tsh.getMaxRows()) tsh.insertRowsAfter(tsh.getMaxRows(), 50);
+      writeRecord_(tsh, tt.cols, row, { Title: t, Artist: 'PALLADIAN', Status: 'Demo', Notes: 'Added from the setlist of ' + gig });
+    });
+    SpreadsheetApp.flush();
     mine.map(function (x) { return x.row; }).sort(function (a, b) { return b - a; }).forEach(function (r) { sh.deleteRow(r); });
     if (items.length) {
       const width = sh.getLastColumn(), out = items.map(function (it, i) {

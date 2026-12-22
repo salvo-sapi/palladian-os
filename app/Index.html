@@ -1406,7 +1406,7 @@
     var label = gigLabel(g, r), tr = trkT(), items = SL && SL.gig === label ? SL.items : setlistOf(label), ed = !!(SL && SL.gig === label);
     var len = val(g, r, 'Set length (min)');
     var meta = function (t) {
-      var rec = byTitle(tr, t); if (!rec) return '<span class="tag warn">not in the Sheet</span>';
+      var rec = byTitle(tr, t); if (!rec) return ed ? '<span class="tag">new song · goes to Demos when you save</span>' : '<span class="tag warn">not in the Sheet</span>';
       var bits = [val(tr, rec, 'BPM') ? val(tr, rec, 'BPM') + ' BPM' : '', val(tr, rec, 'Key')].filter(Boolean);
       if (!/released/i.test(val(tr, rec, 'Status'))) bits.unshift('unreleased');
       return esc(bits.join(' · '));
@@ -1452,11 +1452,18 @@
   }
   function slMove(i, d) { var a = SL.items, j = i + d; if (j < 0 || j >= a.length) return; var t = a[i]; a[i] = a[j]; a[j] = t; renderGig(); }
   function slDel(i) { SL.items.splice(i, 1); renderGig(); }
-  function slAdd() {
+  // A song that isn't in Songs yet is added as a new demo when the setlist is saved.
+  // If it looks like a typo of an existing song, ask first.
+  function slAdd(force) {
     var f = $('sl-add'), v = f.value.trim(); if (!v) return;
-    var rec = trkT().rows.filter(function (x) { return String(val(trkT(), x, 'Title')).toLowerCase() === v.toLowerCase(); })[0];
-    if (!rec) { $('sl-err').textContent = '"' + v + '" isn\'t one of your songs. Pick one from the list.'; return; }
-    SL.items.push({ track: String(val(trkT(), rec, 'Title')), notes: '' }); renderGig(); var n = $('sl-add'); if (n) n.focus();
+    var titles = trkT().rows.map(function (x) { return String(val(trkT(), x, 'Title')); });
+    var hit = titles.filter(function (t) { return norm(t) === norm(v); })[0];
+    if (!hit && !force) {
+      var near = closest(v, titles);
+      if (near) { $('sl-err').innerHTML = '<span class="exw">"' + esc(v) + '" isn\'t in Songs. Did you mean <span class="lnk" onclick="$(\'sl-add\').value=this.dataset.t;slAdd()" data-t="' + esc(near) + '">' + esc(near) + '</span>? <span class="lnk" onclick="slAdd(true)">No, it\'s a new song</span></span>'; return; }
+    }
+    $('sl-err').textContent = '';
+    SL.items.push({ track: hit || v, notes: '' }); renderGig(); var n = $('sl-add'); if (n) n.focus();
   }
   function slCopy() {
     var k = $('sl-copy').value; if (!k) return;
