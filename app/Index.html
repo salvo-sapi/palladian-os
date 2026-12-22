@@ -183,11 +183,11 @@
   .hbars{flex:1;min-height:70px}
   .hbars .yb{height:100%;min-height:50px}
   .hbars .ybar{height:100%;justify-content:flex-end}
-  .h-up{order:1}.h-stats{order:2}.h-music{order:3}.h-todo{order:4}.h-money{order:5}.h-cal{order:6}
+  .h-up{order:1}.h-stats{order:2}.h-music{order:3}.h-todo{order:4}.h-money{order:5}.h-cal{order:6}.h-contacts{order:7}
   @media (min-width:900px){
     .hgrid{grid-template-columns:repeat(3,minmax(0,1fr))}
     .h-stats{grid-column:1/-1;order:0}
-    .h-up{order:1}.h-cal{order:2}.h-music{order:3}.h-todo{order:4;grid-column:span 2}.h-money{order:5}
+    .h-up{order:1}.h-cal{order:2}.h-music{order:3}.h-todo{order:4;grid-column:span 2}.h-money{order:5}.h-contacts{order:6}
     .list.tgrid{grid-template-columns:repeat(2,minmax(0,1fr))}
     .h-cal .cal .cd{height:38px}
   }
@@ -435,8 +435,7 @@
 
   <!-- GIGS -->
   <section id="v-gigs" class="stack hidden">
-    <div class="row"><h1>Gigs</h1><button class="iconbtn plus" onclick="newRecord(gigTab === 'Contacts' ? 'Contacts' : 'Gigs')" aria-label="Add">+</button></div>
-    <div class="seg" id="g-tabs"><button data-t="Gigs" class="on">Gigs</button><button data-t="Contacts">Contacts</button></div>
+    <div class="row"><h1>Gigs</h1><button class="iconbtn plus" onclick="newRecord('Gigs')" aria-label="New gig">+</button></div>
     <div id="g-gigs" class="stack">
       <div class="kpis hidden" style="grid-template-columns:repeat(3,minmax(0,1fr))">
         <div class="kpi"><div class="small muted" id="g-yl">Gigs this year</div><div class="num" id="g-count">—</div></div>
@@ -446,7 +445,13 @@
       <div class="seg" id="g-filter"><button data-f="All" class="on">Overview</button><button data-f="Past">Past</button></div>
       <div id="g-list" class="stack" style="gap:8px"></div>
     </div>
-    <div id="g-contacts" class="list hidden"></div>
+  </section>
+
+  <!-- CONTACTS (from Home) -->
+  <section id="v-contacts" class="stack hidden">
+    <div class="row" style="justify-content:flex-start"><button type="button" class="iconbtn" onclick="goBack()" aria-label="Back">‹</button><h1 class="grow">Contacts</h1><button class="iconbtn plus" onclick="newRecord('Contacts')" aria-label="New contact">+</button></div>
+    <label class="search"><span>⌕</span><input type="search" id="c-q" placeholder="Search names, roles, companies, cities" autocomplete="off" oninput="renderContacts()"></label>
+    <div id="g-contacts" class="list"></div>
   </section>
 
   <!-- GIG DETAIL -->
@@ -826,7 +831,7 @@
   }
 
   /* ---------- navigation ---------- */
-  var VIEWS = ['home', 'money', 'new', 'gigs', 'gig', 'music', 'side', 'rec', 'balance', 'todo', 'entry'];
+  var VIEWS = ['home', 'money', 'new', 'gigs', 'gig', 'music', 'side', 'rec', 'balance', 'todo', 'entry', 'contacts'];
   function show(v) {
     var leaving = view;
     if (D && v !== leaving) {
@@ -839,7 +844,7 @@
     VIEWS.forEach(function (x) { document.getElementById('v-' + x).classList.toggle('hidden', x !== v); });
     if (desktop && v === 'money') { document.getElementById('v-new').classList.toggle('hidden', MS !== 'form'); }
     if (v !== 'money' && v !== 'new' && v !== 'entry') MS = null;
-    var navKey = v === 'balance' ? 'money' : v === 'entry' ? 'money' : v === 'todo' ? 'home' : v === 'gig' ? 'gigs' : v === 'side' ? 'music' : v === 'rec' ? (recBack === 'side' ? 'music' : recBack) : v === 'new' ? 'money' : v;
+    var navKey = v === 'balance' ? 'money' : v === 'entry' ? 'money' : v === 'todo' || v === 'contacts' ? 'home' : v === 'gig' ? 'gigs' : v === 'side' ? 'music' : v === 'rec' ? (recBack === 'side' ? 'music' : recBack) : v === 'new' ? 'money' : v;
     if (navKey === 'music' && typeof MU !== 'undefined' && ((MU.tab === 'artists' && !MU.filter) || (MU.filter && MU.filter.type === 'artist'))) navKey = 'artists';
     document.querySelectorAll('nav.tab button[data-v]').forEach(function (b) { b.classList.toggle('on', b.dataset.v === navKey); });
     if (navKey !== 'music' && typeof MU !== 'undefined') MU.navClosed = false;
@@ -847,7 +852,7 @@
     if (typeof markSubnav === 'function') markSubnav();
     var page = document.getElementById('v-' + v);
     if (page && leaving !== v) { page.classList.remove('fade'); void page.offsetWidth; page.classList.add('fade'); }
-    if (D) { if (v === 'gig') renderGig(); else if (v === 'music') renderMusic(); else if (v === 'side') renderSide(); else if (v === 'todo') renderTodo(); else if (v === 'entry') renderEntry(); else if (v === 'gigs') renderGigs(); else if (v === 'money') renderMoney(); }
+    if (D) { if (v === 'gig') renderGig(); else if (v === 'music') renderMusic(); else if (v === 'side') renderSide(); else if (v === 'todo') renderTodo(); else if (v === 'contacts') renderContacts(); else if (v === 'entry') renderEntry(); else if (v === 'gigs') renderGigs(); else if (v === 'money') renderMoney(); }
     window.scrollTo(0, 0);
     navPush();
   }
@@ -878,7 +883,6 @@
   }
   function gigSub(k) {
     gigFilter = k === 'past' ? 'Past' : 'All'; setSeg('g-filter', 'f', gigFilter);
-    if (gigTab !== 'Gigs') { var gb = document.querySelector('#g-tabs button[data-t=Gigs]'); if (gb) gb.click(); }
     if (view !== 'gigs') show('gigs'); else { renderGigs(); markSubs(); navPush(); }
   }
   document.querySelectorAll('#mo-subnav button').forEach(function (b) { b.onclick = function () { moneySub(b.dataset.sub); }; });
@@ -1324,6 +1328,15 @@
       '</div>' + (first ? '<div class="s13 muted">Top song on Spotify: <span style="color:var(--text)">' + esc(first.replace(/\s+\d+$/, '')) + '</span> · popularity ' + esc((first.match(/(\d+)$/) || ['', ''])[1]) + '</div>' : '') + '</div>';
   }
   // Home: one grid of matching cards. Desktop = 3 columns, phone = one column in a useful order.
+  // Home: Contacts card, a count by role and a way into the full list.
+  function contactsCard() {
+    var c = T('Contacts'); if (!c) return '';
+    var by = {}; c.rows.forEach(function (r) { var k = String(val(c, r, 'Role') || 'Other'); by[k] = (by[k] || 0) + 1; });
+    var roles = Object.keys(by).sort(function (a, b) { return by[b] - by[a] || a.localeCompare(b); });
+    return '<div class="card hcard h-contacts">' + cardHead('Contacts', 'All contacts', '$(\'c-q\').value=\'\';show(\'contacts\')') +
+      '<div class="s13 muted" style="margin-bottom:10px">' + c.rows.length + ' people</div><div class="row" style="flex-wrap:wrap;justify-content:flex-start;gap:6px">' +
+      roles.map(function (k) { return '<span class="tag" style="cursor:pointer" onclick="$(\'c-q\').value=\'' + esc(k).replace(/'/g, '') + '\';show(\'contacts\')">' + esc(k) + ' ' + by[k] + '</span>'; }).join('') + '</div></div>';
+  }
   function cardHead(title, link, action) {
     return '<div class="hhead"><h2>' + title + '</h2>' + (link ? '<a href="#" onclick="' + action + ';return false">' + link + '</a>' : '') + '</div>';
   }
@@ -1380,7 +1393,7 @@
       '<div class="hgrid">' +
         '<div class="h-stats">' + statsHtml() + '</div>' +
         upCard + '<div class="h-cal">' + calHtml(ev) + '</div>' + musicCard +
-        todoCard + moneyCard +
+        todoCard + moneyCard + contactsCard() +
       '</div>';
   }
 
@@ -1658,11 +1671,6 @@
         return '<div class="yr' + (x.y === GY ? ' on' : '') + '" onclick="setGigYear(' + x.y + ')" title="' + esc(tip) + '"><span class="yrn">' + (n || '') + '</span><div class="yb ystack">' + stack + '</div><span class="yl">' + x.y + '</span></div>';
       }).join('') + '</div></div>';
   }
-  segBind('g-tabs', 't', function (t) {
-    gigTab = t;
-    document.getElementById('g-gigs').classList.toggle('hidden', t !== 'Gigs');
-    document.getElementById('g-contacts').classList.toggle('hidden', t !== 'Contacts');
-  });
 
   // Authors (Performance & Mechanical): IPI and collecting society come from the Contacts tab.
   function ipiHtml(name) {
@@ -1693,10 +1701,13 @@
   }
   function renderContacts() {
     var c = T('Contacts'); if (!c) return;
+    var el = document.getElementById('g-contacts'); if (!el) return;
+    var q = norm(($('c-q') || {}).value);
     var rows = c.rows.slice().sort(function (a, b) { return String(val(c, a, 'Name')).localeCompare(String(val(c, b, 'Name'))); });
-    document.getElementById('g-contacts').innerHTML = rows.map(function (r) {
-      return contactRow(val(c, r, 'Name'), [val(c, r, 'Role'), val(c, r, 'Company / venue'), val(c, r, 'City')].filter(Boolean).join(' · '), r).replace('editRecord(\'Contacts\',' + r.row + ',\'' + view + '\')', 'editRecord(\'Contacts\',' + r.row + ',\'gigs\')');
-    }).join('') || '<div class="muted s13">No contacts yet.</div>';
+    rows = rows.filter(function (r) { return !q || norm([val(c, r, 'Name'), val(c, r, 'Role'), val(c, r, 'Company / venue'), val(c, r, 'City')].join(' ')).indexOf(q) > -1; });
+    el.innerHTML = rows.map(function (r) {
+      return contactRow(val(c, r, 'Name'), [val(c, r, 'Role'), val(c, r, 'Company / venue'), val(c, r, 'City')].filter(Boolean).join(' · '), r).replace('editRecord(\'Contacts\',' + r.row + ',\'' + view + '\')', 'editRecord(\'Contacts\',' + r.row + ',\'contacts\')');
+    }).join('') || '<div class="muted s13">' + (q ? 'No contacts found.' : 'No contacts yet.') + '</div>';
   }
 
   function openGig(row) { currentGigRow = row; gigMoneyOpen = desktop; SL = null; show("gig"); }
