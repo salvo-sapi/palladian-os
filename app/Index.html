@@ -82,6 +82,19 @@
   .yr{display:flex;flex-direction:column;align-items:center;gap:6px;cursor:pointer;border-radius:10px;padding:8px 0 6px;transition:background .15s}
   .yr:hover{background:var(--grey)} .yr.on{background:var(--grey)}
   .yr .yb{height:120px} .yr .yb i{max-width:16px;width:30%}
+  .gmap{height:420px;border-radius:14px;overflow:hidden;background:#0b0c0f;border:1px solid var(--line)}
+  @media (max-width:899px){ .gmap{height:300px} }
+  .mseg{display:flex;gap:4px;background:var(--grey);border-radius:999px;padding:3px}
+  .mseg button{background:none;border:0;color:var(--muted);font:inherit;font-size:12.5px;padding:4px 10px;border-radius:999px;cursor:pointer}
+  .mseg button.on{background:var(--card);color:var(--text)}
+  .gpop{display:flex;flex-direction:column;gap:3px;min-width:180px}
+  #gmap .gpop a{color:#F4A7C4;text-decoration:none;font-size:13px}
+  #gmap .leaflet-popup-content-wrapper,#gmap .leaflet-popup-tip{background:#1E2026;color:#ECEDEF;border:1px solid #2A2E36;box-shadow:0 10px 30px rgba(0,0,0,.5)}
+  #gmap .leaflet-popup-close-button{color:#9AA0AA}
+  #gmap.leaflet-container{font:inherit;background:#0b0c0f}
+  #gmap .leaflet-bar a{background:#1E2026;color:#ECEDEF;border-color:#2A2E36}
+  .leaflet-control-attribution{background:rgba(14,15,18,.7)!important;color:#9AA0AA!important}
+  .leaflet-control-attribution a{color:#C9CDD3!important}
   .slotrow{display:flex;flex-wrap:wrap;gap:8px 16px;font-size:13px;color:var(--soft)}
   .slotc b{color:var(--text);margin-left:2px}
   .yb.ystack{display:flex;flex-direction:column-reverse;align-items:center;justify-content:flex-start}
@@ -1371,13 +1384,14 @@
     var past = g.rows.filter(function (r) { return up.indexOf(r) < 0; }).sort(function (a, b) { return val(g, a, 'Date') < val(g, b, 'Date') ? 1 : -1; });
     var html = '';
     if (gigFilter !== 'Past') {
-      html += gigYearHtml() + gigAllYearsHtml();
+      html += gigYearHtml() + gigAllYearsHtml() + gigMapHtml();
       html += '<div class="small muted" style="font-weight:600;letter-spacing:.08em;margin-top:6px">UPCOMING</div>' + (up.map(function (r) { return gigCard(g, r, false); }).join('') || '<div class="muted s13">No upcoming gigs.</div>');
       html += '<div class="row" style="margin-top:8px"><span class="small muted" style="font-weight:600;letter-spacing:.08em">RECENTLY PLAYED</span><a href="#" class="s13" onclick="gigSub(\'past\');return false">All past gigs</a></div>' + (past.slice(0, 3).map(function (r) { return gigCard(g, r, true); }).join('') || '<div class="muted s13">No past gigs.</div>');
     } else html += '<div class="small muted" style="font-weight:600;letter-spacing:.08em">PAST · ' + past.length + '</div>' + (past.map(function (r) { return gigCard(g, r, true); }).join('') || '<div class="muted s13">No past gigs.</div>');
     var gi = ci(g, 'Gig name');
     document.getElementById('g-list').innerHTML = draftCard('rec:Gigs:new', function (d) { return d.v[gi] || 'New gig'; }, 'newRecord(\'Gigs\')') + html;
     renderContacts();
+    if (gigFilter !== 'Past') drawGigMap();
   }
   segBind('g-filter', 'f', function (f) { gigFilter = f; renderGigs(); markSubs(); });
 
@@ -1435,6 +1449,56 @@
         return '<div class="yr' + (x.y === cur ? ' on' : '') + '" onclick="' + pick + '(' + x.y + ')" title="' + x.y + ': ' + x.n + ' ' + (x.n === 1 ? one : many) + '">' +
           '<span class="yrn">' + (x.n || '') + '</span><div class="yb"><i class="in" style="height:' + Math.round(x.n / top * 100) + '%;width:46%;max-width:18px"></i></div><span class="yl">' + x.y + '</span></div>';
       }).join('') + '</div></div>';
+  }
+  /* ---------- map of every place played (Coordinates column in Gigs: "lat, lng") ---------- */
+  var MAPY = 'all', GMAP = null;
+  function gigMapHtml() {
+    var g = T('Gigs'); if (ci(g, 'Coordinates') < 0) return '';
+    var opt = function (k, label) { return '<button class="' + (MAPY === k ? 'on' : '') + '" onclick="MAPY=\'' + k + '\';drawGigMap();this.parentNode.querySelectorAll(\'button\').forEach(function(b){b.classList.toggle(\'on\',b===event.target)})">' + label + '</button>'; };
+    return '<div class="card stack" style="gap:10px"><div class="row"><h2>Map</h2><div class="mseg">' + opt('all', 'All years') + opt('year', String(GY)) + '</div></div>' +
+      '<div id="gmap" class="gmap"></div><div class="small muted" id="gmap-note"></div></div>';
+  }
+  function loadLeaflet(cb) {
+    if (window.L) return cb();
+    if (loadLeaflet.q) { loadLeaflet.q.push(cb); return; }
+    loadLeaflet.q = [cb];
+    var css = document.createElement('link'); css.rel = 'stylesheet'; css.href = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css'; document.head.appendChild(css);
+    var js = document.createElement('script'); js.src = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';
+    js.onload = function () { var q = loadLeaflet.q; loadLeaflet.q = null; q.forEach(function (f) { f(); }); };
+    js.onerror = function () { loadLeaflet.q = null; var n = $('gmap-note'); if (n) n.textContent = 'The map couldn\'t load. Check your connection.'; };
+    document.head.appendChild(js);
+  }
+  function drawGigMap() {
+    var el = $('gmap'); if (!el) return;
+    loadLeaflet(function () {
+      el = $('gmap'); if (!el) return;
+      if (GMAP) { GMAP.remove(); GMAP = null; }
+      var g = T('Gigs'), places = {}, none = 0;
+      countedGigs().forEach(function (r) {
+        if (MAPY === 'year' && String(val(g, r, 'Date')).slice(0, 4) !== String(GY)) return;
+        var m = String(val(g, r, 'Coordinates') || '').match(/(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)/);
+        if (!m) { none++; return; }
+        var k = (+m[1]).toFixed(4) + ',' + (+m[2]).toFixed(4);
+        (places[k] = places[k] || { lat: +m[1], lng: +m[2], rows: [] }).rows.push(r);
+      });
+      GMAP = L.map(el, { scrollWheelZoom: false, worldCopyJump: true });
+      GMAP.attributionControl.setPrefix('<a href="https://leafletjs.com">Leaflet</a>');
+      L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', { subdomains: 'abcd', maxZoom: 18, attribution: '&copy; OpenStreetMap &copy; CARTO' }).addTo(GMAP);
+      var pts = [];
+      Object.keys(places).forEach(function (k) {
+        var p = places[k], n = p.rows.length;
+        p.rows.sort(function (a, b) { return val(g, a, 'Date') < val(g, b, 'Date') ? 1 : -1; });
+        var first = p.rows[0], title = val(g, first, 'Venue') || val(g, first, 'Gig name') || 'Gig';
+        var pop = '<div class="gpop"><b>' + esc(title) + '</b><div class="small muted">' + esc(gigPlace(g, first)) + ' · ' + n + ' gig' + (n === 1 ? '' : 's') + '</div>' +
+          p.rows.map(function (r) { return '<a href="#" onclick="openGig(' + r.row + ');return false">' + esc(shortDate(String(val(g, r, 'Date')))) + ' ' + String(val(g, r, 'Date')).slice(0, 4) + ' · ' + esc(val(g, r, 'Gig name') || '') + '</a>'; }).join('') + '</div>';
+        L.circleMarker([p.lat, p.lng], { radius: 6 + Math.sqrt(n) * 3, color: '#F4A7C4', weight: 1.5, fillColor: '#F4A7C4', fillOpacity: .45 }).addTo(GMAP).bindPopup(pop);
+        pts.push([p.lat, p.lng]);
+      });
+      if (pts.length > 1) GMAP.fitBounds(pts, { padding: [28, 28], maxZoom: 6 }); else if (pts.length) GMAP.setView(pts[0], 6); else GMAP.setView([45, 8], 4);
+      var cities = {}; Object.keys(places).forEach(function (k) { cities[k] = 1; });
+      var note = $('gmap-note'); if (note) note.textContent = Object.keys(places).length + ' place' + (Object.keys(places).length === 1 ? '' : 's') + (none ? ' · ' + none + ' gig' + (none === 1 ? '' : 's') + ' without a location' : '') + '. Tap a circle to see its gigs.';
+      setTimeout(function () { if (GMAP) GMAP.invalidateSize(); }, 60);
+    });
   }
   function gigAllYearsHtml() {
     var g = T('Gigs'), all = countedGigs(), by = {};
