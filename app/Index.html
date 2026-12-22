@@ -2459,8 +2459,8 @@
   }
   // Splits of a track, grouped by right: Master (artists) · Performance and Mechanical (real people)
   // Credits tab: one row per person and role. The section only shows when the track has some (or while editing).
-  // Credits read: Produced, Co-produced, Written, then everything else in the Sheet's order.
-  function creditRank(r) { r = String(r || ''); return /^produc/i.test(r) ? 0 : /co-?\s*produc/i.test(r) ? 1 : /^writ|compos/i.test(r) ? 2 : 3; }
+  // Credits read: Produced, Co-produced, Additional production (any production role), Written, then everything else in the Sheet's order.
+  function creditRank(r) { r = String(r || ''); return /^produc/i.test(r) ? 0 : /co-?\s*produc/i.test(r) ? 1 : /additional\s+produc/i.test(r) ? 2 : /produc/i.test(r) ? 3 : /^writ|compos/i.test(r) ? 4 : 5; }
   function creditOrder(list) { return list.map(function (r, i) { return { r: r, i: i }; }).sort(function (a, b) { return creditRank(a.r) - creditRank(b.r) || a.i - b.i; }).map(function (x) { return x.r; }); }
   function creditsHtml(title, ed) {
     var c = T('Credits'); if (!c) return '';
