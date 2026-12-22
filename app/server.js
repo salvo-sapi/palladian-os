@@ -344,13 +344,15 @@ function addRecord(name, values) {
   });
 }
 
-// A new PALLADIAN song (PALLADIAN first in Artist, no remix by someone else) gets "Mixed by" Gabriele and Salvatore.
+// A new PALLADIAN song (PALLADIAN first in Artist) or a PALLADIAN remix of someone else's song gets "Mixed by" Gabriele and Salvatore.
+// Remixes of our songs by other artists don't.
 // Songs that already have a "Mixed by" credit are left alone.
 function defaultCredits_(title, artist, remixBy) {
   title = String(title || '').trim(); if (!title) return;
   const first = String(artist || 'PALLADIAN').split(',')[0].trim().toLowerCase() || 'palladian';
-  if (first !== 'palladian') return;
-  if (String(remixBy || '').trim() && !/^palladian$/i.test(String(remixBy).trim())) return;
+  const rx = String(remixBy || '').trim();
+  if (rx && !/^palladian$/i.test(rx)) return;              // remixed by someone else: their mix
+  if (first !== 'palladian' && !/^palladian$/i.test(rx)) return;  // someone else's song, not our remix
   const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('Credits'); if (!sh) return;
   const h = headers_(sh), last = sh.getLastRow();
   const rows = last > 1 ? sh.getRange(2, 1, last - 1, sh.getLastColumn()).getValues() : [];
