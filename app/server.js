@@ -342,16 +342,46 @@ function addRecord(name, values) {
   });
 }
 
+// Two values from the Sheet / the app are the same (numbers within rounding, empty = empty, text trimmed).
+function sameCell_(a, b) {
+  const ea = a === '' || a == null, eb = b === '' || b == null;
+  if (ea || eb) return ea && eb;
+  if (typeof a === 'boolean' || typeof b === 'boolean') return String(a).toLowerCase() === String(b).toLowerCase();
+  if (typeof a === 'number' || typeof b === 'number') { const na = Number(a), nb = Number(b); if (isFinite(na) && isFinite(nb)) return Math.abs(na - nb) < 0.0005; }
+  return String(a).trim() === String(b).trim();
+}
+
+// Only the fields the user actually changed are written. A save is refused only if one of those same fields
+// was changed in the Sheet meanwhile, or if the row now holds a different item (e.g. after sorting the tab).
+function changedFields_(sh, t, row, orig, values, keyCol) {
+  row = Number(row);
+  if (!row || row < 2 || row > sh.getMaxRows()) throw new Error('This item no longer exists. Reload the app.');
+  const cur = sh.getRange(row, 1, 1, t.cols.length).getValues()[0].map(cell_);
+  const ki = t.cols.findIndex(function (c) { return c.name === keyCol; });
+  if (ki > -1 && !sameCell_(cur[ki], orig[ki])) throw new Error('This item moved in the Sheet (was the tab sorted?). Reload the app and try again.');
+  const out = {}, clash = [];
+  t.cols.forEach(function (c, j) {
+    if (c.auto || !(c.name in values)) return;
+    if (sameCell_(values[c.name], orig[j])) return;
+    if (!sameCell_(cur[j], orig[j]) && !sameCell_(cur[j], values[c.name])) clash.push(c.name);
+    out[c.name] = values[c.name];
+  });
+  if (clash.length) throw new Error('"' + clash.join('", "') + '" ' + (clash.length > 1 ? 'were' : 'was') + ' changed in the Sheet meanwhile. Reload the app to see the new value, then try again.');
+  return { row: row, values: out };
+}
+
 function updateRecord(name, row, orig, values) {
   return withLock_(function () {
     const t = table_(name), sh = sheet_(name);
-    const r = checkRecord_(sh, t, row, orig);
+    const ch = changedFields_(sh, t, row, orig, values, KEY_COL[name] || (name === 'Gigs' ? 'Date' : 'Title'));
+    const r = ch.row;
     const keyCol = KEY_COL[name] || 'Title';
     const ti = t.cols.findIndex(function (c) { return c.name === keyCol; });
     const oldTitle = ti > -1 ? String(orig[ti] || '').trim() : '';
     const gi = name === 'Gigs' ? t.cols.findIndex(function (c) { return c.name === 'Gig'; }) : -1;
     const oldGig = gi > -1 ? String(sh.getRange(r, gi + 1).getDisplayValue()) : '';
-    writeRecord_(sh, t.cols, r, values);
+    writeRecord_(sh, t.cols, r, ch.values);
+    values = ch.values;
     // A gig whose date or name changed keeps its money: "Related to" follows the new label.
     if (gi > -1) {
       SpreadsheetApp.flush();
