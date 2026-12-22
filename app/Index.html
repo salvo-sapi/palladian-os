@@ -1489,9 +1489,16 @@
       Object.keys(places).forEach(function (k) {
         var p = places[k], n = p.rows.length;
         p.rows.sort(function (a, b) { return val(g, a, 'Date') < val(g, b, 'Date') ? 1 : -1; });
-        var first = p.rows[0], title = val(g, first, 'Venue') || val(g, first, 'Gig name') || 'Gig';
+        var first = p.rows[0], vs = {}, title;
+        p.rows.forEach(function (r) { var v = String(val(g, r, 'Venue') || '').trim(); if (v) vs[v] = 1; });
+        vs = Object.keys(vs);
+        if (vs.length > 1) { var w = vs[0].split(' '), c = [];
+          for (var i = 0; i < w.length; i++) { if (vs.every(function (v) { return v.split(' ')[i] === w[i]; })) c.push(w[i]); else break; }
+          title = c.join(' ') || vs[0];
+        } else title = vs[0] || val(g, first, 'Gig name') || 'Gig';
+        var multi = vs.length > 1;
         var pop = '<div class="gpop"><b>' + esc(title) + '</b><div class="small muted">' + esc(gigPlace(g, first)) + ' · ' + n + ' gig' + (n === 1 ? '' : 's') + '</div>' +
-          p.rows.map(function (r) { return '<a href="#" onclick="openGig(' + r.row + ');return false">' + esc(shortDate(String(val(g, r, 'Date')))) + ' ' + String(val(g, r, 'Date')).slice(0, 4) + ' · ' + esc(val(g, r, 'Gig name') || '') + '</a>'; }).join('') + '</div>';
+          p.rows.map(function (r) { return '<a href="#" onclick="openGig(' + r.row + ');return false">' + esc(shortDate(String(val(g, r, 'Date')))) + ' ' + String(val(g, r, 'Date')).slice(0, 4) + ' · ' + esc(val(g, r, 'Gig name') || '') + (multi && val(g, r, 'Venue') ? ' <span class="muted">(' + esc(val(g, r, 'Venue')) + ')</span>' : '') + '</a>'; }).join('') + '</div>';
         L.circleMarker([p.lat, p.lng], { radius: 6 + Math.sqrt(n) * 3, color: '#F4A7C4', weight: 1.5, fillColor: '#F4A7C4', fillOpacity: .45 }).addTo(GMAP).bindPopup(pop);
         pts.push([p.lat, p.lng]);
       });
