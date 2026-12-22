@@ -2098,21 +2098,31 @@
   function arRole(b) { ARF = b.dataset.r; document.querySelectorAll('#ar-role button').forEach(function (x) { x.classList.toggle('on', x === b); }); $('mu-results').innerHTML = artistsListHtml(); }
   function artistsIndex() {
     var a = T('Artists'), g = T('Gigs'), idx = {}, ours = ourNames();
-    var get = function (n) { n = String(n || '').trim(); var k = n.toLowerCase(); if (!n || ours[k]) return null; return idx[k] = idx[k] || { name: n, nr: 0, nt: 0, ng: 0, role: '', mem: '' }; };
+    var get = function (n) { n = String(n || '').trim(); var k = n.toLowerCase(); if (!n || ours[k]) return null; return idx[k] = idx[k] || { name: n, nr: 0, nt: 0, ng: 0, role: '', mem: '', tags: {} }; };
     if (a) a.rows.forEach(function (r) { var e = get(val(a, r, 'Artist')); if (e) { e.role = String(val(a, r, 'Role') || ''); e.mem = String(val(a, r, 'Members (real names)') || ''); } });
     collabIndex().forEach(function (c) { var e = get(c.name); if (e) { e.nr = c.nr; e.nt = c.nt; } });
-    if (g && ci(g, 'With') > -1) g.rows.forEach(function (r) { people(val(g, r, 'With')).forEach(function (n) { var e = get(n); if (e) e.ng++; }); });
+    // What they are to us, from the songs themselves (one artist can be several): remixed us, we remixed them, made a song together.
+    var tr = trkT(), isUs = function (l) { return l.some(function (p) { return ours[p.toLowerCase()]; }); };
+    if (tr) tr.rows.forEach(function (r) {
+      var art = people(val(tr, r, 'Artist')), rmx = people(val(tr, r, 'Remix by'));
+      rmx.forEach(function (n) { var e = get(n); if (e && isUs(art)) e.tags.Remixer = 1; });
+      if (isUs(rmx)) art.forEach(function (n) { var e = get(n); if (e) e.tags['Remixed by us'] = 1; });
+      if (!rmx.length && isUs(art)) art.forEach(function (n) { var e = get(n); if (e) e.tags.Collaborator = 1; });
+    });
+    if (g && ci(g, 'With') > -1) g.rows.forEach(function (r) { people(val(g, r, 'With')).forEach(function (n) { var e = get(n); if (e) { e.ng++; e.tags['Played with'] = 1; } }); });
+    Object.keys(idx).forEach(function (k) { var e = idx[k]; if (e.role && !/our project/i.test(e.role)) e.tags[e.role] = 1; });
     return Object.keys(idx).map(function (k) { return idx[k]; }).sort(function (x, y) { return x.name.localeCompare(y.name); });
   }
   function artistsListHtml() {
     var q = norm(MQ.artists), all = artistsIndex();
     var list = all.filter(function (e) {
-      if (ARF !== 'All' && e.role !== ARF && !(ARF === 'Played with' && e.ng)) return false;
+      if (ARF !== 'All' && !e.tags[ARF]) return false;
       return !q || norm(e.name).indexOf(q) > -1 || norm(e.mem).indexOf(q) > -1;
     });
     if (!list.length) return '<div class="muted s13" style="margin-top:12px">No artists found.</div>';
     return '<div class="s13 muted" style="margin-top:4px">' + list.length + ' artist' + (list.length === 1 ? '' : 's') + '</div><div class="list">' + list.map(function (e) {
-      var sub = [e.role, countLine(e.nr, e.nt), e.ng ? e.ng + ' gig' + (e.ng === 1 ? '' : 's') : ''].filter(Boolean).join(' · ');
+      var TAGN = { Collaborator: 'Collab', Remixer: 'Remixer', 'Remixed by us': 'Our remix', 'Played with': '' };
+      var sub = [['Collaborator', 'Remixer', 'Remixed by us'].filter(function (t) { return e.tags[t]; }).map(function (t) { return TAGN[t]; }).join(', '), countLine(e.nr, e.nt), e.ng ? e.ng + ' gig' + (e.ng === 1 ? '' : 's') : ''].filter(Boolean).join(' · ');
       return '<div class="item" data-go="artist" data-k="' + esc(e.name) + '"><div class="av" style="background:var(--blueT);color:var(--blue)">' + esc(e.name.charAt(0).toUpperCase()) + '</div>' +
         '<div class="grow"><div class="title">' + esc(e.name) + '</div><div class="small muted">' + esc(sub) + '</div></div><span class="muted">›</span></div>';
     }).join('') + '</div>';
