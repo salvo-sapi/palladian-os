@@ -196,7 +196,6 @@
   .slrow-pause .slnote{font-style:italic}
   .slrow .tag{white-space:normal;line-height:1.4}
   .slsum{display:flex;gap:12px;align-items:flex-start;background:none;border:0;padding:0;color:inherit;font:inherit;cursor:pointer;width:100%;text-align:left}
-  @media (min-width:900px){ .slcols{columns:2;column-gap:28px} .slcols .tl{break-inside:avoid} }
   .exwrap:empty{display:none}
   .exw{font-size:12.5px;color:var(--warn,#E8B86B);line-height:1.5}
   .exw.bad{color:#F08A8A}
@@ -650,7 +649,8 @@
     google.script.run.withSuccessHandler(function (d) {
       if (!d) { fail('The Sheet sent back no data. Reload the page.'); return; }
       var first = !D;
-      D = d; document.getElementById('loading').classList.add('hidden'); render(); if (first) NAV.replace = true; show(after || view);
+      D = d; document.getElementById('loading').classList.add('hidden'); render(); if (first) NAV.replace = true;
+      if (first && !after) restoreFromAddress(function () { NAV.replace = true; show(view); }); else show(after || view);
       if (first) { resetForm(); applyEntryDraft(); }
     }).withFailureHandler(function (e) { fail('Couldn\'t read the Sheet: ' + e.message); }).api('getData', []);
   }
@@ -778,11 +778,21 @@
     if (NAV.restoring || !D) return;
     var st = navState(), key = JSON.stringify(st);
     if (key === NAV.last && !NAV.replace) return;
+    // The page is also written into the address (#…), so a refresh reopens the same page.
+    var h = navHash(st);
     try {
-      if (NAV.replace) { if (GH) GH.replace(st); else history.replaceState(st, ''); }
-      else { if (GH) GH.push(st); else history.pushState(st, ''); }
+      if (NAV.replace) { if (GH) GH.replace(st, {}, h); else history.replaceState(st, '', '#' + h); }
+      else { if (GH) GH.push(st, {}, h); else history.pushState(st, '', '#' + h); }
     } catch (e) {}
     NAV.replace = false; NAV.last = key;
+  }
+  function navHash(st) { try { return encodeURIComponent(JSON.stringify(st)); } catch (e) { return ''; } }
+  function navFromHash(h) { try { h = String(h || '').replace(/^#/, ''); return h ? JSON.parse(decodeURIComponent(h)) : null; } catch (e) { return null; } }
+  // On the first load, reopen the page that was open before the refresh (if any).
+  function restoreFromAddress(fallback) {
+    var go = function (h) { var st = navFromHash(h); if (st && st.v) { applyNav(st); NAV.replace = true; navPush(); } else fallback(); };
+    if (window.google && google.script && google.script.url) { try { google.script.url.getLocation(function (loc) { go(loc && loc.hash); }); return; } catch (e) {} }
+    go(location.hash);
   }
   function applyNav(st) {
     NAV.waiting = false;
