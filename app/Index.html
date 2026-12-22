@@ -82,6 +82,8 @@
   .yr{display:flex;flex-direction:column;align-items:center;gap:6px;cursor:pointer;border-radius:10px;padding:8px 0 6px;transition:background .15s}
   .yr:hover{background:var(--grey)} .yr.on{background:var(--grey)}
   .yr .yb{height:120px} .yr .yb i{max-width:16px;width:30%}
+  .yrn{font-size:11px;color:var(--soft);font-variant-numeric:tabular-nums;min-height:14px}
+  .relchip.soon{opacity:.6}
   .yr .yl{font-size:12px;color:var(--muted)} .yr.on .yl{color:var(--text);font-weight:600}
   .num,.amt,.kpi .num{white-space:nowrap}
   .yrs + .kpis .num{font-size:18px}
@@ -400,7 +402,7 @@
     <div class="row"><h1>Gigs</h1><button class="iconbtn plus" onclick="newRecord(gigTab === 'Contacts' ? 'Contacts' : 'Gigs')" aria-label="Add">+</button></div>
     <div class="seg" id="g-tabs"><button data-t="Gigs" class="on">Gigs</button><button data-t="Contacts">Contacts</button></div>
     <div id="g-gigs" class="stack">
-      <div class="kpis" style="grid-template-columns:repeat(3,minmax(0,1fr))">
+      <div class="kpis hidden" style="grid-template-columns:repeat(3,minmax(0,1fr))">
         <div class="kpi"><div class="small muted" id="g-yl">Gigs this year</div><div class="num" id="g-count">—</div></div>
         <div class="kpi"><div class="small muted">Agreed fees</div><div class="num in" id="g-fees">—</div></div>
         <div class="kpi"><div class="small muted">Upcoming</div><div class="num" id="g-up">—</div></div>
@@ -1338,7 +1340,8 @@
     var past = g.rows.filter(function (r) { return up.indexOf(r) < 0; }).sort(function (a, b) { return val(g, a, 'Date') < val(g, b, 'Date') ? 1 : -1; });
     var html = '';
     if (gigFilter !== 'Past') {
-      html += '<div class="small muted" style="font-weight:600;letter-spacing:.08em">UPCOMING</div>' + (up.map(function (r) { return gigCard(g, r, false); }).join('') || '<div class="muted s13">No upcoming gigs.</div>');
+      html += gigYearHtml() + gigAllYearsHtml();
+      html += '<div class="small muted" style="font-weight:600;letter-spacing:.08em;margin-top:6px">UPCOMING</div>' + (up.map(function (r) { return gigCard(g, r, false); }).join('') || '<div class="muted s13">No upcoming gigs.</div>');
       html += '<div class="row" style="margin-top:8px"><span class="small muted" style="font-weight:600;letter-spacing:.08em">RECENTLY PLAYED</span><a href="#" class="s13" onclick="gigSub(\'past\');return false">All past gigs</a></div>' + (past.slice(0, 3).map(function (r) { return gigCard(g, r, true); }).join('') || '<div class="muted s13">No past gigs.</div>');
     } else html += '<div class="small muted" style="font-weight:600;letter-spacing:.08em">PAST · ' + past.length + '</div>' + (past.map(function (r) { return gigCard(g, r, true); }).join('') || '<div class="muted s13">No past gigs.</div>');
     var gi = ci(g, 'Gig name');
@@ -1346,6 +1349,54 @@
     renderContacts();
   }
   segBind('g-filter', 'f', function (f) { gigFilter = f; renderGigs(); markSubs(); });
+
+  /* ---------- gigs by year (same layout as Music › Overview) ---------- */
+  var GY = new Date().getFullYear();
+  function shiftGigYear(n) { GY += n; renderGigs(); }
+  function setGigYear(y) { GY = y; renderGigs(); }
+  // Gigs that count: dated and not cancelled (planned ones included).
+  function countedGigs() { var g = T('Gigs'); return g.rows.filter(function (r) { return /^\d{4}-/.test(String(val(g, r, 'Date'))) && !/cancel/i.test(val(g, r, 'Status')); }); }
+  function countryOf(city) { var p = String(city || '').split(','); return p.length > 1 ? p[p.length - 1].trim().toUpperCase() : ''; }
+  function gigYearHtml() {
+    var g = T('Gigs'), y = String(GY), all = countedGigs();
+    var years = all.map(function (r) { return +String(val(g, r, 'Date')).slice(0, 4); });
+    var minY = Math.min.apply(null, years.concat([GY])), maxY = Math.max.apply(null, years.concat([new Date().getFullYear(), GY]));
+    var list = all.filter(function (r) { return String(val(g, r, 'Date')).slice(0, 4) === y; }).sort(function (a, b) { return val(g, a, 'Date') < val(g, b, 'Date') ? -1 : 1; });
+    var cities = {}, countries = {}, fees = 0;
+    list.forEach(function (r) { var c = String(val(g, r, 'City') || '').trim(); if (c) cities[c.split(',')[0].trim().toLowerCase()] = 1; var k = countryOf(c); if (k) countries[k] = 1; fees += Number(val(g, r, 'Fee (€)')) || 0; });
+    var per = []; for (var i = 0; i < 12; i++) per.push(0);
+    list.forEach(function (r) { per[+String(val(g, r, 'Date')).slice(5, 7) - 1]++; });
+    var top = Math.max.apply(null, per.concat([1])), nowM = String(new Date().getFullYear()) === y ? new Date().getMonth() : -1;
+    var bars = per.map(function (n, i) {
+      return '<div class="ybar' + (i === nowM ? ' on' : '') + '" title="' + MONTHS[i] + ': ' + n + ' gig' + (n === 1 ? '' : 's') + '"><div class="yb"><i class="in" style="height:' + Math.round(n / top * 100) + '%;width:46%;max-width:12px"></i></div><span>' + MONTHS[i][0] + '</span></div>';
+    }).join('');
+    var k = function (label, n) { return '<div class="kpi"><div class="small muted">' + label + '</div><div class="num">' + n + '</div></div>'; };
+    var t = today();
+    return '<div class="card stack" style="gap:12px">' +
+      '<div class="row"><button class="iconbtn" onclick="shiftGigYear(-1)" aria-label="Previous year"' + (GY <= minY ? ' disabled style="opacity:.3"' : '') + '>‹</button>' +
+        '<div style="text-align:center"><div class="small muted" style="letter-spacing:.08em">YEAR</div><div class="num" style="font-size:20px">' + y + '</div></div>' +
+        '<button class="iconbtn" onclick="shiftGigYear(1)" aria-label="Next year"' + (GY >= maxY ? ' disabled style="opacity:.3"' : '') + '>›</button></div>' +
+      '<div class="kpis kpis4">' + k('Gigs', list.length) + k('Cities', Object.keys(cities).length) + k('Countries', Object.keys(countries).length) + k('Agreed fees', eurR(fees)) + '</div>' +
+      '<div class="ybars">' + bars + '</div>' +
+      (list.length ? '<div class="chips">' + list.map(function (r) { var d = String(val(g, r, 'Date')); return '<span class="tag relchip' + (d > t ? ' soon' : '') + '" onclick="openGig(' + r.row + ')">' + esc(shortDate(d)) + ' · ' + esc(val(g, r, 'Gig name') || val(g, r, 'Venue') || 'Gig') + '</span>'; }).join('') + '</div>'
+        : '<div class="s13 muted">No gigs in ' + y + '.</div>') + '</div>';
+  }
+  // One bar per year with its total; tap a year to open it in the card above.
+  function allYearsHtml(counts, cur, pick, one, many) {
+    var ys = Object.keys(counts).map(Number); if (!ys.length) return '';
+    var lo = Math.min.apply(null, ys), hi = Math.max.apply(null, ys.concat([new Date().getFullYear()])), list = [];
+    for (var y = lo; y <= hi; y++) list.push({ y: y, n: counts[y] || 0 });
+    var top = Math.max.apply(null, list.map(function (x) { return x.n; }).concat([1])), total = list.reduce(function (s, x) { return s + x.n; }, 0);
+    return '<div class="card stack" style="gap:12px"><div class="row"><h2>All years</h2><span class="s13 muted">' + total + ' ' + (total === 1 ? one : many) + ' in total</span></div>' +
+      '<div class="yrs">' + list.map(function (x) {
+        return '<div class="yr' + (x.y === cur ? ' on' : '') + '" onclick="' + pick + '(' + x.y + ')" title="' + x.y + ': ' + x.n + ' ' + (x.n === 1 ? one : many) + '">' +
+          '<span class="yrn">' + (x.n || '') + '</span><div class="yb"><i class="in" style="height:' + Math.round(x.n / top * 100) + '%;width:46%;max-width:18px"></i></div><span class="yl">' + x.y + '</span></div>';
+      }).join('') + '</div></div>';
+  }
+  function gigAllYearsHtml() {
+    var g = T('Gigs'), c = {}; countedGigs().forEach(function (r) { var y = +String(val(g, r, 'Date')).slice(0, 4); c[y] = (c[y] || 0) + 1; });
+    return allYearsHtml(c, GY, 'setGigYear', 'gig', 'gigs');
+  }
   segBind('g-tabs', 't', function (t) {
     gigTab = t;
     document.getElementById('g-gigs').classList.toggle('hidden', t !== 'Gigs');
@@ -1945,6 +1996,8 @@
   }
   var MUY = new Date().getFullYear();
   function shiftMuYear(n) { MUY += n; renderMusicMain(); }
+  function setMuYear(y) { MUY = y; renderMusicMain(); }
+  function relAllYearsHtml() { var c = {}; relT().rows.forEach(function (r) { var y = +relDate(r).slice(0, 4); if (y) c[y] = (c[y] || 0) + 1; }); return allYearsHtml(c, MUY, 'setMuYear', 'release', 'releases'); }
   function musicYearHtml() {
     var rt = relT(), tr = trkT(), y = String(MUY);
     var years = rt.rows.map(function (r) { return +relDate(r).slice(0, 4); }).filter(Boolean);
@@ -1985,7 +2038,7 @@
     if (past[0]) html += heroHtml(past[0], 'LATEST RELEASE · ' + fmtDate(relDate(past[0])).toUpperCase());
     var missing = 0;
     tr.rows.filter(released).forEach(function (r) { if (!val(tr, r, 'ISRC') || !String(val(tr, r, 'Song link') || '').trim()) missing++; });
-    html += musicYearHtml();
+    html += musicYearHtml() + relAllYearsHtml();
     if (missing) { var ni = TODOS.isrc.rows().length, ns = TODOS.song.rows().length;
       html += '<div class="card s13 muted">' + [ni ? '<a href="#" onclick="openTodo(\'isrc\');return false">' + ni + ' song' + (ni === 1 ? '' : 's') + ' without ISRC</a>' : '', ns ? '<a href="#" onclick="openTodo(\'song\');return false">' + ns + ' without the song file</a>' : ''].filter(Boolean).join(' · ') + '</div>'; }
     html += '<div class="row"><h2>Recent releases</h2><a href="#" class="s13" onclick="muTab(\'disco\');return false">See all</a></div>' +
