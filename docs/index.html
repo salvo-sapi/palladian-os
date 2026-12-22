@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Palladian OS</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#0E0F12">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Palladian OS">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-180.png">
+<link rel="manifest" href="manifest.json">
+<style>
+  html, body { margin: 0; height: 100%; background: #0E0F12; overflow: hidden; }
+  iframe { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; }
+</style>
+</head>
+<body>
+<!--
+  PALLADIAN OS, without Google's "created by another user" banner.
+  The app itself still runs on Google Apps Script with your Google login: this page only shows it full-screen.
+  APP_URL is the web app address from Apps Script (Deploy → Manage deployments → Web app URL).
+-->
+<iframe id="app" title="Palladian OS" allow="clipboard-write"></iframe>
+<script>
+  var APP_URL = 'APP_URL_HERE';
+  // The page you were on is kept after the # so a refresh reopens it.
+  document.getElementById('app').src = APP_URL + (location.hash || '');
+  window.addEventListener('message', function (e) {
+    var d = e.data;
+    if (d && typeof d.palladianNav === 'string') {
+      try { history.replaceState(null, '', '#' + d.palladianNav); } catch (x) {}
+    }
+  });
+</script>
+</body>
+</html>

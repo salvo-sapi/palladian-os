@@ -811,6 +811,8 @@
       else { if (GH) GH.push(st, {}, h); else history.pushState(st, '', '#' + h); }
     } catch (e) {}
     NAV.replace = false; NAV.last = key;
+    // When the app is shown inside the PALLADIAN OS page (no Google banner), that page keeps the address too.
+    try { if (window.top !== window) window.top.postMessage({ palladianNav: h }, '*'); } catch (e) {}
   }
   function navHash(st) { try { return encodeURIComponent(JSON.stringify(st)); } catch (e) { return ''; } }
   function navFromHash(h) { try { h = String(h || '').replace(/^#/, ''); return h ? JSON.parse(decodeURIComponent(h)) : null; } catch (e) { return null; } }
