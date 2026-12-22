@@ -70,6 +70,16 @@
   .pill.ghost{background:transparent;border:0;color:var(--pink);align-self:flex-start;padding:0;height:auto;min-height:0;font-size:13px;font-weight:600}
   .pill.ghost:hover{text-decoration:underline}
   .row > .pill.ghost{align-self:center;padding:0 8px}
+  /* Year card + All years: side by side on the computer, both the same fixed height */
+  .pair{display:grid;gap:14px}
+  @media (min-width:900px){
+    .pair{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:stretch}
+    .pair>.card{height:440px;min-height:0;overflow:hidden}
+    .pair>.card:first-child .chips{flex:1 1 auto;min-height:0;overflow-y:auto;align-content:flex-start}
+    .pair>.card:last-child .yrs{flex:1 1 auto;min-height:0;align-items:stretch}
+    .pair>.card:last-child .yr{justify-content:flex-end}
+    .pair>.card:last-child .yr .yb{flex:1 1 auto;height:auto;min-height:60px}
+  }
   .ybars{display:grid;grid-template-columns:repeat(12,1fr);gap:4px;align-items:end}
   .ybar{display:flex;flex-direction:column;align-items:center;gap:4px;cursor:pointer;border-radius:8px;padding:4px 0}
   .ybar.on{background:var(--grey)}
@@ -1519,7 +1529,7 @@
     var past = g.rows.filter(function (r) { return up.indexOf(r) < 0; }).sort(function (a, b) { return val(g, a, 'Date') < val(g, b, 'Date') ? 1 : -1; });
     var html = '';
     if (gigFilter !== 'Past') {
-      html += gigYearHtml() + gigAllYearsHtml() + gigMapHtml();
+      html += '<div class="pair">' + gigYearHtml() + gigAllYearsHtml() + '</div>' + gigMapHtml();
       html += '<div class="small muted" style="font-weight:600;letter-spacing:.08em;margin-top:6px">UPCOMING</div>' + (up.map(function (r) { return gigCard(g, r, false); }).join('') || '<div class="muted s13">No upcoming gigs.</div>');
       html += '<div class="row" style="margin-top:8px"><span class="small muted" style="font-weight:600;letter-spacing:.08em">RECENTLY PLAYED</span><a href="#" class="s13" onclick="gigSub(\'past\');return false">All past gigs</a></div>' + (past.slice(0, 3).map(function (r) { return gigCard(g, r, true); }).join('') || '<div class="muted s13">No past gigs.</div>');
     } else html += '<div class="small muted" style="font-weight:600;letter-spacing:.08em">PAST · ' + past.length + '</div>' + (past.map(function (r) { return gigCard(g, r, true); }).join('') || '<div class="muted s13">No past gigs.</div>');
@@ -2359,7 +2369,7 @@
     if (past[0]) html += heroHtml(past[0], 'LATEST RELEASE · ' + fmtDate(relDate(past[0])).toUpperCase());
     var missing = 0;
     tr.rows.filter(released).forEach(function (r) { if (!val(tr, r, 'ISRC') || !String(val(tr, r, 'Song link') || '').trim()) missing++; });
-    html += musicYearHtml() + relAllYearsHtml();
+    html += '<div class="pair">' + musicYearHtml() + relAllYearsHtml() + '</div>';
     if (missing) { var ni = TODOS.isrc.rows().length, ns = TODOS.song.rows().length;
       html += '<div class="card s13 muted">' + [ni ? '<a href="#" onclick="openTodo(\'isrc\');return false">' + ni + ' song' + (ni === 1 ? '' : 's') + ' without ISRC</a>' : '', ns ? '<a href="#" onclick="openTodo(\'song\');return false">' + ns + ' without the song file</a>' : ''].filter(Boolean).join(' · ') + '</div>'; }
     html += '<div class="row"><h2>Recent releases</h2><a href="#" class="s13" onclick="muTab(\'disco\');return false">See all</a></div>' +
