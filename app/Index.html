@@ -1731,7 +1731,7 @@
     // All the facts of the gig first, only the ones that are filled in.
     var dk = function (label, v) { return v === '' || v == null ? '' : '<div class="kv"><span>' + label + '</span><span style="color:var(--text);text-align:right">' + v + '</span></div>'; };
     var sold = val(g, r, 'Tickets sold'), price = val(g, r, 'Ticket price (€)');
-    var details = dk('Slot', esc(val(g, r, 'Gig slot'))) + dk('With', esc(val(g, r, 'With'))) + dk('Show', esc(val(g, r, 'Performance type'))) +
+    var details = dk('Slot', esc(val(g, r, 'Gig slot'))) + dk('With', peopleLinks(val(g, r, 'With'))) + dk('Show', esc(val(g, r, 'Performance type'))) +
       dk('Set length', val(g, r, 'Set length (min)') ? esc(val(g, r, 'Set length (min)')) + ' min' : '') +
       dk('Fee', val(g, r, 'Fee (€)') !== '' ? eur(val(g, r, 'Fee (€)')) : '') +
       dk('Tickets', sold !== '' && sold != null ? grp(Number(sold), 0) + ' sold' + (price ? ' · ' + eur(price) + ' each' : '') : (price ? eur(price) + ' each' : ''));
@@ -2051,6 +2051,16 @@
       (empty ? '<div class="s13 muted">No details yet: business name for invoices, advance, royalties, contact. Tap Edit to add them.</div>' : '<div class="stack" style="gap:0">' + body + '</div>') + editBar('Labels', r, 'label') + '</div>';
   }
 
+  // Gigs shared with an artist: their name is in the gig's "With" list.
+  function gigsWithHtml(name) {
+    var g = T('Gigs'); if (!g || ci(g, 'With') < 0) return '';
+    var k = name.toLowerCase(), today = new Date().toISOString().slice(0, 10);
+    var rows = g.rows.filter(function (r) { return people(val(g, r, 'With')).some(function (p) { return p.toLowerCase() === k; }); })
+      .sort(function (a, b) { return String(val(g, a, 'Date')) < String(val(g, b, 'Date')) ? 1 : -1; });
+    if (!rows.length) return '';
+    return '<div class="row" style="margin-top:8px"><h2>Gigs together</h2><span class="s13 muted" style="margin-right:auto;margin-left:10px">' + rows.length + ' gig' + (rows.length === 1 ? '' : 's') + '</span></div>' +
+      '<div class="stack" style="gap:8px">' + rows.map(function (r) { return gigCard(g, r, String(val(g, r, 'Date')) < today); }).join('') + '</div>';
+  }
   function collabSongsHtml(name) {
     var tr = trkT(), k = name.toLowerCase();
     var rows = tr.rows.filter(function (r) { return people(val(tr, r, 'Artist') + ', ' + val(tr, r, 'Remix by')).some(function (p) { return p.toLowerCase() === k; }); })
@@ -2079,10 +2089,11 @@
     var html = '';
     if (MU.filter) {
       var f = MU.filter, rows = filteredReleases(f);
-      html = '<div class="row" style="justify-content:flex-start"><button class="iconbtn" onclick="goBack()" aria-label="Back">‹</button><div class="grow"><div class="eyebrow">' + (f.type === 'label' ? 'LABEL' : 'COLLABORATOR') + '</div><h1 style="font-size:24px">' + esc(f.name) + '</h1>' + artistInfo(f) + '</div></div>' + labelInfo(f) +
+      html = '<div class="row" style="justify-content:flex-start"><button class="iconbtn" onclick="goBack()" aria-label="Back">‹</button><div class="grow"><div class="eyebrow">' + (f.type === 'label' ? 'LABEL' : 'ARTIST') + '</div><h1 style="font-size:24px">' + esc(f.name) + '</h1>' + artistInfo(f) + '</div></div>' + labelInfo(f) +
         (f.type === 'artist' ? collabSongsHtml(f.name) : '') +
-        '<div class="row" style="margin-top:8px">' + (f.type === 'artist' ? '<h2>Releases</h2>' : '') + '<span class="s13 muted"' + (f.type === 'artist' ? ' style="margin-right:auto;margin-left:10px"' : '') + '>' + rows.length + ' release' + (rows.length === 1 ? '' : 's') + '</span>' + layoutToggle() + '</div>' +
-        '<div class="stack" style="gap:' + (MU.layout === 'detailed' ? 12 : 2) + 'px">' + (rows.map(releaseItem).join('') || '<div class="muted s13">No releases.</div>') + '</div>';
+        (f.type === 'artist' && !rows.length ? '' : '<div class="row" style="margin-top:8px">' + (f.type === 'artist' ? '<h2>Releases</h2>' : '') + '<span class="s13 muted"' + (f.type === 'artist' ? ' style="margin-right:auto;margin-left:10px"' : '') + '>' + rows.length + ' release' + (rows.length === 1 ? '' : 's') + '</span>' + layoutToggle() + '</div>' +
+        '<div class="stack" style="gap:' + (MU.layout === 'detailed' ? 12 : 2) + 'px">' + (rows.map(releaseItem).join('') || '<div class="muted s13">No releases.</div>') + '</div>') +
+        (f.type === 'artist' ? gigsWithHtml(f.name) : '');
     } else if (MU.tab === 'overview') {
       html = '<div class="row"><h1>Music</h1>' + (desktop ? '<button class="iconbtn plus" onclick="newDemo()" aria-label="New demo">+</button>' : '') + '</div>' + musicTabs() + overviewHtml();
     } else if (MU.tab === 'disco') {
