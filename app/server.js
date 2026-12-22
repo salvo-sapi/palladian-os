@@ -338,9 +338,29 @@ function addRecord(name, values) {
     if (row > sh.getMaxRows()) sh.insertRowsAfter(sh.getMaxRows(), 100);
     writeRecord_(sh, t.cols, row, values);
     if (name === 'Gigs') addGigContacts_(values);
+    if (name === 'Tracks') defaultCredits_(values.Title, values.Artist, values['Remix by']);
     SpreadsheetApp.flush();
     return true;
   });
+}
+
+// A new PALLADIAN song (PALLADIAN first in Artist, no remix by someone else) gets "Mixed by" Gabriele and Salvatore.
+// Songs that already have a "Mixed by" credit are left alone.
+function defaultCredits_(title, artist, remixBy) {
+  title = String(title || '').trim(); if (!title) return;
+  const first = String(artist || 'PALLADIAN').split(',')[0].trim().toLowerCase() || 'palladian';
+  if (first !== 'palladian') return;
+  if (String(remixBy || '').trim() && !/^palladian$/i.test(String(remixBy).trim())) return;
+  const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('Credits'); if (!sh) return;
+  const h = headers_(sh), last = sh.getLastRow();
+  const rows = last > 1 ? sh.getRange(2, 1, last - 1, sh.getLastColumn()).getValues() : [];
+  if (rows.some(function (r) { return String(r[h['Track']]).trim().toLowerCase() === title.toLowerCase() && String(r[h['Role']]) === 'Mixed by'; })) return;
+  const width = sh.getLastColumn(), out = ['Gabriele Mariotti', 'Salvatore Sapienza'].map(function (n) {
+    const row = new Array(width).fill(''); row[h['Track']] = title; row[h['Role']] = 'Mixed by'; row[h['Name']] = n; return row;
+  });
+  const start = firstEmptyRow_(sh, h['Track']);
+  if (start + 1 > sh.getMaxRows()) sh.insertRowsAfter(sh.getMaxRows(), 50);
+  sh.getRange(start, 1, 2, width).setValues(out);
 }
 
 // A promoter or venue contact typed on a gig who isn't in Contacts yet is added there with that role.
@@ -587,6 +607,7 @@ function saveSetlist(gig, items, before) {
       const row = firstEmptyRow_(tsh, ti);
       if (row > tsh.getMaxRows()) tsh.insertRowsAfter(tsh.getMaxRows(), 50);
       writeRecord_(tsh, tt.cols, row, { Title: t, Artist: 'PALLADIAN', Status: 'Demo', Notes: 'Added from the setlist of ' + gig });
+      defaultCredits_(t, 'PALLADIAN', '');
     });
     SpreadsheetApp.flush();
     mine.map(function (x) { return x.row; }).sort(function (a, b) { return b - a; }).forEach(function (r) { sh.deleteRow(r); });
