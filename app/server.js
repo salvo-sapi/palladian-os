@@ -338,31 +338,34 @@ function addRecord(name, values) {
     if (row > sh.getMaxRows()) sh.insertRowsAfter(sh.getMaxRows(), 100);
     writeRecord_(sh, t.cols, row, values);
     if (name === 'Gigs') addGigContacts_(values);
-    if (name === 'Tracks') defaultCredits_(values.Title, values.Artist, values['Remix by']);
+    if (name === 'Tracks') defaultCredits_(values.Title, values.Artist, values['Remix by'], values.Status);
     SpreadsheetApp.flush();
     return true;
   });
 }
 
-// A new PALLADIAN song (PALLADIAN first in Artist) or a PALLADIAN remix of someone else's song gets "Mixed by" Gabriele and Salvatore.
-// Remixes of our songs by other artists don't.
-// Songs that already have a "Mixed by" credit are left alone.
-function defaultCredits_(title, artist, remixBy) {
+// Default credits for PALLADIAN songs (PALLADIAN first in Artist) and PALLADIAN remixes of other artists' songs:
+//   Produced by PALLADIAN · Written by Gabriele & Salvatore (originals only, not remixes) · Mixed by Gabriele & Salvatore (released songs only).
+// Remixes of our songs by other artists get nothing. A role that already has credits on the song is left alone.
+function defaultCredits_(title, artist, remixBy, status) {
   title = String(title || '').trim(); if (!title) return;
   const first = String(artist || 'PALLADIAN').split(',')[0].trim().toLowerCase() || 'palladian';
-  const rx = String(remixBy || '').trim();
-  if (rx && !/^palladian$/i.test(rx)) return;              // remixed by someone else: their mix
-  if (first !== 'palladian' && !/^palladian$/i.test(rx)) return;  // someone else's song, not our remix
+  const rx = String(remixBy || '').trim(), ourRemix = /^palladian$/i.test(rx);
+  if (rx && !ourRemix) return;
+  if (first !== 'palladian' && !ourRemix) return;
+  const GS = ['Gabriele Mariotti', 'Salvatore Sapienza'], want = [['Produced by', ['PALLADIAN']]];
+  if (!ourRemix) want.push(['Written by', GS]);
+  if (/released/i.test(String(status || ''))) want.push(['Mixed by', GS]);
   const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('Credits'); if (!sh) return;
   const h = headers_(sh), last = sh.getLastRow();
   const rows = last > 1 ? sh.getRange(2, 1, last - 1, sh.getLastColumn()).getValues() : [];
-  if (rows.some(function (r) { return String(r[h['Track']]).trim().toLowerCase() === title.toLowerCase() && String(r[h['Role']]) === 'Mixed by'; })) return;
-  const width = sh.getLastColumn(), out = ['Gabriele Mariotti', 'Salvatore Sapienza'].map(function (n) {
-    const row = new Array(width).fill(''); row[h['Track']] = title; row[h['Role']] = 'Mixed by'; row[h['Name']] = n; return row;
-  });
+  const has = function (role) { return rows.some(function (r) { return String(r[h['Track']]).trim().toLowerCase() === title.toLowerCase() && String(r[h['Role']]) === role; }); };
+  const width = sh.getLastColumn(), out = [];
+  want.forEach(function (w) { if (has(w[0])) return; w[1].forEach(function (n) { const row = new Array(width).fill(''); row[h['Track']] = title; row[h['Role']] = w[0]; row[h['Name']] = n; out.push(row); }); });
+  if (!out.length) return;
   const start = firstEmptyRow_(sh, h['Track']);
-  if (start + 1 > sh.getMaxRows()) sh.insertRowsAfter(sh.getMaxRows(), 50);
-  sh.getRange(start, 1, 2, width).setValues(out);
+  if (start + out.length - 1 > sh.getMaxRows()) sh.insertRowsAfter(sh.getMaxRows(), out.length + 50);
+  sh.getRange(start, 1, out.length, width).setValues(out);
 }
 
 // A promoter or venue contact typed on a gig who isn't in Contacts yet is added there with that role.
@@ -413,6 +416,10 @@ function updateRecord(name, row, orig, values) {
     const oldGig = gi > -1 ? String(sh.getRange(r, gi + 1).getDisplayValue()) : '';
     writeRecord_(sh, t.cols, r, ch.values);
     if (name === 'Gigs') addGigContacts_(Object.assign({}, values, ch.values));
+    if (name === 'Tracks' && 'Status' in ch.values && /released/i.test(String(ch.values.Status))) {
+      const full = {}; t.cols.forEach(function (c, j) { full[c.name] = c.name in values ? values[c.name] : orig[j]; });
+      defaultCredits_(full.Title, full.Artist, full['Remix by'], 'Released');
+    }
     values = ch.values;
     // A gig whose date or name changed keeps its money: "Related to" follows the new label.
     if (gi > -1) {
@@ -609,7 +616,7 @@ function saveSetlist(gig, items, before) {
       const row = firstEmptyRow_(tsh, ti);
       if (row > tsh.getMaxRows()) tsh.insertRowsAfter(tsh.getMaxRows(), 50);
       writeRecord_(tsh, tt.cols, row, { Title: t, Artist: 'PALLADIAN', Status: 'Demo', Notes: 'Added from the setlist of ' + gig });
-      defaultCredits_(t, 'PALLADIAN', '');
+      defaultCredits_(t, 'PALLADIAN', '', 'Demo');
     });
     SpreadsheetApp.flush();
     mine.map(function (x) { return x.row; }).sort(function (a, b) { return b - a; }).forEach(function (r) { sh.deleteRow(r); });
