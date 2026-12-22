@@ -91,6 +91,7 @@
   #gmap .gpop a{color:#F4A7C4;text-decoration:none;font-size:13px}
   #gmap .leaflet-popup-content-wrapper,#gmap .leaflet-popup-tip{background:#1E2026;color:#ECEDEF;border:1px solid #2A2E36;box-shadow:0 10px 30px rgba(0,0,0,.5)}
   #gmap .leaflet-popup-close-button{color:#9AA0AA}
+  #gmap .gclu div{width:100%;height:100%;border-radius:50%;background:rgba(244,167,196,.45);border:1.5px solid #F4A7C4;color:#fff;font-weight:600;font-size:12px;display:flex;align-items:center;justify-content:center}
   #gmap.leaflet-container{font:inherit;background:#0b0c0f}
   #gmap .leaflet-bar a{background:#1E2026;color:#ECEDEF;border-color:#2A2E36}
   .leaflet-control-attribution{background:rgba(14,15,18,.7)!important;color:#9AA0AA!important}
@@ -1464,7 +1465,12 @@
     loadLeaflet.q = [cb];
     var css = document.createElement('link'); css.rel = 'stylesheet'; css.href = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css'; document.head.appendChild(css);
     var js = document.createElement('script'); js.src = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';
-    js.onload = function () { var q = loadLeaflet.q; loadLeaflet.q = null; q.forEach(function (f) { f(); }); };
+    js.onload = function () {
+      var done = function () { var q = loadLeaflet.q; loadLeaflet.q = null; q.forEach(function (f) { f(); }); };
+      var c2 = document.createElement('link'); c2.rel = 'stylesheet'; c2.href = 'https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css'; document.head.appendChild(c2);
+      var mc = document.createElement('script'); mc.src = 'https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js';
+      mc.onload = done; mc.onerror = done; document.head.appendChild(mc);
+    };
     js.onerror = function () { loadLeaflet.q = null; var n = $('gmap-note'); if (n) n.textContent = 'The map couldn\'t load. Check your connection.'; };
     document.head.appendChild(js);
   }
@@ -1485,7 +1491,15 @@
       GMAP.attributionControl.setPrefix('<a href="https://leafletjs.com">Leaflet</a>');
       L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}', { maxZoom: 16, attribution: 'Tiles &copy; Esri' }).addTo(GMAP);
       L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}', { maxZoom: 16 }).addTo(GMAP);
-      var pts = [];
+      var pts = [], layer = GMAP;
+      if (L.markerClusterGroup) {
+        layer = L.markerClusterGroup({ maxClusterRadius: 40, showCoverageOnHover: false, spiderfyOnMaxZoom: true,
+          iconCreateFunction: function (cl) {
+            var n = cl.getAllChildMarkers().reduce(function (t, m) { return t + (m.options.gigs || 1); }, 0), d = Math.round(26 + Math.sqrt(n) * 5);
+            return L.divIcon({ html: '<div>' + n + '</div>', className: 'gclu', iconSize: [d, d] });
+          } });
+        GMAP.addLayer(layer);
+      }
       Object.keys(places).forEach(function (k) {
         var p = places[k], n = p.rows.length;
         p.rows.sort(function (a, b) { return val(g, a, 'Date') < val(g, b, 'Date') ? 1 : -1; });
@@ -1499,7 +1513,7 @@
         var multi = vs.length > 1;
         var pop = '<div class="gpop"><b>' + esc(title) + '</b><div class="small muted">' + esc(gigPlace(g, first)) + ' · ' + n + ' gig' + (n === 1 ? '' : 's') + '</div>' +
           p.rows.map(function (r) { return '<a href="#" onclick="openGig(' + r.row + ');return false">' + esc(shortDate(String(val(g, r, 'Date')))) + ' ' + String(val(g, r, 'Date')).slice(0, 4) + ' · ' + esc(val(g, r, 'Gig name') || '') + (multi && val(g, r, 'Venue') ? ' <span class="muted">(' + esc(val(g, r, 'Venue')) + ')</span>' : '') + '</a>'; }).join('') + '</div>';
-        L.circleMarker([p.lat, p.lng], { radius: 6 + Math.sqrt(n) * 3, color: '#F4A7C4', weight: 1.5, fillColor: '#F4A7C4', fillOpacity: .45 }).addTo(GMAP).bindPopup(pop);
+        L.circleMarker([p.lat, p.lng], { radius: 6 + Math.sqrt(n) * 3, color: '#F4A7C4', weight: 1.5, fillColor: '#F4A7C4', fillOpacity: .45, gigs: n }).addTo(layer).bindPopup(pop);
         pts.push([p.lat, p.lng]);
       });
       if (pts.length > 1) GMAP.fitBounds(pts, { padding: [28, 28], maxZoom: 6 }); else if (pts.length) GMAP.setView(pts[0], 6); else GMAP.setView([45, 8], 4);
