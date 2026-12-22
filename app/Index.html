@@ -869,7 +869,7 @@
     if (typeof markSubnav === 'function') markSubnav();
     var page = document.getElementById('v-' + v);
     if (page && leaving !== v) { page.classList.remove('fade'); void page.offsetWidth; page.classList.add('fade'); }
-    if (D) { if (v === 'gig') renderGig(); else if (v === 'music') renderMusic(); else if (v === 'side') renderSide(); else if (v === 'todo') renderTodo(); else if (v === 'contacts') renderContacts(); else if (v === 'entry') renderEntry(); else if (v === 'gigs') renderGigs(); else if (v === 'money') renderMoney(); }
+    if (D) { if (v === 'gig') renderGig(); else if (v === 'music') renderMusic(); else if (v === 'side') renderSide(); else if (v === 'todo') renderTodo(); else if (v === 'contacts') renderContacts(); else if (v === 'entry') renderEntry(); else if (v === 'gigs') renderGigs(); else if (v === 'money') renderMoney(); animIn(page); }
     window.scrollTo(0, 0);
     navPush();
   }
@@ -893,14 +893,42 @@
     document.querySelectorAll('#gi-subnav button').forEach(function (b) { b.classList.toggle('on', b.dataset.sub === gi); });
   }
   function setSeg(id, attr, val) { document.querySelectorAll('#' + id + ' button').forEach(function (x) { x.classList.toggle('on', x.dataset[attr] === val); }); }
+  // Opening a page: bars grow from 0 and numbers count up to their value (skipped if the device asks for less motion).
+  function animIn(root) {
+    if (!root || (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches)) return;
+    var bars = root.querySelectorAll('.yb');
+    bars.forEach(function (b) { b.style.transition = 'none'; b.style.transform = 'scaleY(0)'; b.style.transformOrigin = '50% 100%'; });
+    void root.offsetHeight;
+    requestAnimationFrame(function () { bars.forEach(function (b, i) {
+      b.style.transition = 'transform .75s cubic-bezier(.2,.8,.2,1) ' + Math.min(i * 30, 360) + 'ms'; b.style.transform = '';
+    }); });
+    var nums = [];
+    root.querySelectorAll('.num, .yrn, .snum, .slotc b').forEach(function (el) {
+      if (el.children.length) return;
+      var t = el.textContent, m = t.match(/-?\d[\d.]*(?:,\d+)?/); if (!m) return;
+      if (/^\s*(19|20)\d\d\s*$/.test(t)) return; // a year, not an amount
+      var raw = m[0], dec = (raw.split(',')[1] || '').length, v = parseFloat(raw.replace(/\./g, '').replace(',', '.'));
+      if (!isFinite(v) || v === 0) return;
+      nums.push({ el: el, orig: t, pre: t.slice(0, m.index), post: t.slice(m.index + raw.length), v: v, dec: dec, dots: /\d\.\d{3}/.test(raw) || Math.abs(v) >= 1000 });
+    });
+    if (!nums.length) return;
+    var fmt = function (n, x) { var s = Math.abs(n).toFixed(x.dec).split('.'), i = s[0]; if (x.dots) i = i.replace(/\B(?=(\d{3})+(?!\d))/g, '.'); return (n < 0 ? '-' : '') + i + (x.dec ? ',' + s[1] : ''); };
+    var t0 = performance.now(), dur = 800;
+    nums.forEach(function (x) { x.el.textContent = x.pre + fmt(0, x) + x.post; });
+    (function step(now) {
+      var k = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - k, 3);
+      nums.forEach(function (x) { if (x.el.isConnected) x.el.textContent = k < 1 ? x.pre + fmt(x.v * e, x) + x.post : x.orig; });
+      if (k < 1) requestAnimationFrame(step);
+    })(t0);
+  }
   function moneySub(k) {
     if (k === 'balance') return show('balance');
     filter = k === 'income' ? 'Income' : k === 'expenses' ? 'Expense' : 'All'; setSeg('m-filter', 'f', filter);
-    MS = null; if (view !== 'money') show('money'); else { renderMoney(); markSubs(); navPush(); }
+    MS = null; if (view !== 'money') show('money'); else { renderMoney(); markSubs(); navPush(); animIn($('v-money')); }
   }
   function gigSub(k) {
     gigFilter = k === 'past' ? 'Past' : 'All'; setSeg('g-filter', 'f', gigFilter);
-    if (view !== 'gigs') show('gigs'); else { renderGigs(); markSubs(); navPush(); }
+    if (view !== 'gigs') show('gigs'); else { renderGigs(); markSubs(); navPush(); animIn($('v-gigs')); }
   }
   document.querySelectorAll('#mo-subnav button').forEach(function (b) { b.onclick = function () { moneySub(b.dataset.sub); }; });
   document.querySelectorAll('#gi-subnav button').forEach(function (b) { b.onclick = function () { gigSub(b.dataset.sub); }; });
@@ -2268,7 +2296,7 @@
     if (isPop() && t !== 'songs' && t !== 'demos') sideStack = [];
     MU.tab = t; MU.filter = null;
     if (desktop) renderSideInto($('mu-side'));
-    if (view !== 'music') show('music'); else { renderMusicMain(); var m = $('mu-main'); m.classList.remove('fade'); void m.offsetWidth; m.classList.add('fade'); navPush(); }
+    if (view !== 'music') show('music'); else { renderMusicMain(); animIn($('mu-main')); var m = $('mu-main'); m.classList.remove('fade'); void m.offsetWidth; m.classList.add('fade'); navPush(); }
     markSubnav(); window.scrollTo(0, 0);
   }
   function markSubnav() {
