@@ -523,6 +523,7 @@
     <button data-sub="labels">Labels</button>
     <button data-sub="demos">Demos</button>
   </div>
+  <button data-v="artists"><span class="ic">☺</span>Artists</button>
 </nav>
 <div class="toast" id="toast"></div>
 
@@ -820,6 +821,7 @@
     if (desktop && v === 'money') { document.getElementById('v-new').classList.toggle('hidden', MS !== 'form'); }
     if (v !== 'money' && v !== 'new' && v !== 'entry') MS = null;
     var navKey = v === 'balance' ? 'money' : v === 'entry' ? 'money' : v === 'todo' ? 'home' : v === 'gig' ? 'gigs' : v === 'side' ? 'music' : v === 'rec' ? (recBack === 'side' ? 'music' : recBack) : v === 'new' ? 'money' : v;
+    if (navKey === 'music' && typeof MU !== 'undefined' && ((MU.tab === 'artists' && !MU.filter) || (MU.filter && MU.filter.type === 'artist'))) navKey = 'artists';
     document.querySelectorAll('nav.tab button[data-v]').forEach(function (b) { b.classList.toggle('on', b.dataset.v === navKey); });
     if (navKey !== 'music' && typeof MU !== 'undefined') MU.navClosed = false;
     syncSubnavs(navKey);
@@ -872,6 +874,7 @@
       if (g === 'music' && typeof MU !== 'undefined') { MU.navClosed = false; MU.tab = 'overview'; MU.filter = null; }
       if (g === 'money') { filter = 'All'; setSeg('m-filter', 'f', 'All'); MS = null; }
       if (g === 'gigs') { gigFilter = 'All'; setSeg('g-filter', 'f', 'All'); }
+      if (g === 'artists') { sideStack = []; MU.tab = 'artists'; MU.filter = null; if (view === 'music') { renderMusicMain(); show('music'); } else show('music'); return; }
       show(g);
     };
   });
@@ -2035,9 +2038,9 @@
     var w = document.querySelector('#mu-results .tblwrap'); if (w) { w.classList.remove('fade'); void w.offsetWidth; w.classList.add('fade'); }
   }
   // Search: one box on Discography and Songs; the list updates as you type.
-  var MQ = { disco: '', songs: '' };
+  var MQ = { disco: '', songs: '', artists: '' };
   function searchBox(tab, ph) {
-    return '<label class="search"><span>⌕</span><input type="search" id="mu-q" placeholder="' + esc(ph) + '" value="' + esc(MQ[tab]) + '" oninput="MQ[\'' + tab + '\']=this.value;$(\'mu-results\').innerHTML=' + (tab === 'disco' ? 'discoListHtml()' : 'songsTableHtml()') + '" autocomplete="off"></label>';
+    return '<label class="search"><span>⌕</span><input type="search" id="mu-q" placeholder="' + esc(ph) + '" value="' + esc(MQ[tab]) + '" oninput="MQ[\'' + tab + '\']=this.value;$(\'mu-results\').innerHTML=' + (tab === 'disco' ? 'discoListHtml()' : tab === 'artists' ? 'artistsListHtml()' : 'songsTableHtml()') + '" autocomplete="off"></label>';
   }
   // Names behind a song for search: rights holders in Splits (authors, composers, labels) and people in Credits.
   function trackPeopleMap() {
@@ -2090,6 +2093,30 @@
     return '<div class="s13 muted">' + (MQ.songs.trim() ? rows.length + ' of ' + all.length + ' songs match.' : rows.length + ' released songs, newest first. Tap a column to sort A–Z, again for Z–A, a third time for newest first.') + '</div><div class="tblwrap"><table class="songs"><thead>' + head + '</thead><tbody>' + body + '</tbody></table></div>';
   }
   function countLine(nr, nt) { return [nr ? nr + ' release' + (nr === 1 ? '' : 's') : '', nt ? nt + ' song' + (nt === 1 ? '' : 's') : ''].filter(Boolean).join(' · '); }
+  // Artists page: everyone in the Artists tab, plus anyone on a release, song or gig who isn't there yet.
+  var ARF = 'All';
+  function arRole(b) { ARF = b.dataset.r; document.querySelectorAll('#ar-role button').forEach(function (x) { x.classList.toggle('on', x === b); }); $('mu-results').innerHTML = artistsListHtml(); }
+  function artistsIndex() {
+    var a = T('Artists'), g = T('Gigs'), idx = {}, ours = ourNames();
+    var get = function (n) { n = String(n || '').trim(); var k = n.toLowerCase(); if (!n || ours[k]) return null; return idx[k] = idx[k] || { name: n, nr: 0, nt: 0, ng: 0, role: '', mem: '' }; };
+    if (a) a.rows.forEach(function (r) { var e = get(val(a, r, 'Artist')); if (e) { e.role = String(val(a, r, 'Role') || ''); e.mem = String(val(a, r, 'Members (real names)') || ''); } });
+    collabIndex().forEach(function (c) { var e = get(c.name); if (e) { e.nr = c.nr; e.nt = c.nt; } });
+    if (g && ci(g, 'With') > -1) g.rows.forEach(function (r) { people(val(g, r, 'With')).forEach(function (n) { var e = get(n); if (e) e.ng++; }); });
+    return Object.keys(idx).map(function (k) { return idx[k]; }).sort(function (x, y) { return x.name.localeCompare(y.name); });
+  }
+  function artistsListHtml() {
+    var q = norm(MQ.artists), all = artistsIndex();
+    var list = all.filter(function (e) {
+      if (ARF !== 'All' && e.role !== ARF && !(ARF === 'Played with' && e.ng)) return false;
+      return !q || norm(e.name).indexOf(q) > -1 || norm(e.mem).indexOf(q) > -1;
+    });
+    if (!list.length) return '<div class="muted s13" style="margin-top:12px">No artists found.</div>';
+    return '<div class="s13 muted" style="margin-top:4px">' + list.length + ' artist' + (list.length === 1 ? '' : 's') + '</div><div class="list">' + list.map(function (e) {
+      var sub = [e.role, countLine(e.nr, e.nt), e.ng ? e.ng + ' gig' + (e.ng === 1 ? '' : 's') : ''].filter(Boolean).join(' · ');
+      return '<div class="item" data-go="artist" data-k="' + esc(e.name) + '"><div class="av" style="background:var(--blueT);color:var(--blue)">' + esc(e.name.charAt(0).toUpperCase()) + '</div>' +
+        '<div class="grow"><div class="title">' + esc(e.name) + '</div><div class="small muted">' + esc(sub) + '</div></div><span class="muted">›</span></div>';
+    }).join('') + '</div>';
+  }
   function collabsHtml() {
     var list = collabIndex(), a = T('Artists');
     return '<div class="s13 muted">' + list.length + ' artists you released with or remixed. Tap one to see everything together.</div><div class="list">' + list.map(function (e) {
@@ -2180,6 +2207,10 @@
         searchBox('disco', 'Search releases, songs, artists, composers, labels, catalog #') + '<div id="mu-results">' + discoListHtml() + '</div>';
     } else if (MU.tab === 'songs') {
       html = '<h1>Discography</h1>' + musicTabs() + searchBox('songs', 'Search songs, artists, composers, labels, ISRC') + '<div id="mu-results">' + songsTableHtml() + '</div>';
+    } else if (MU.tab === 'artists') {
+      html = '<div class="row"><h1>Artists</h1>' + (desktop ? '<button class="iconbtn plus" onclick="addRec(\'Artists\')" aria-label="New artist">+</button>' : '') + '</div>' +
+        '<div class="seg" id="ar-role" style="width:auto;overflow-x:auto">' + [['All', 'All'], ['Collaborator', 'Collabs'], ['Remixer', 'Remixers'], ['Remixed by us', 'Our remixes'], ['Played with', 'Played with']].map(function (k) { return '<button style="flex:1 0 auto;padding:0 12px;white-space:nowrap" class="' + (ARF === k[0] ? 'on' : '') + '" data-r="' + k[0] + '" onclick="arRole(this)">' + k[1] + '</button>'; }).join('') + '</div>' +
+        searchBox('artists', 'Search artists or real names') + '<div id="mu-results">' + artistsListHtml() + '</div>';
     } else if (MU.tab === 'collabs') {
       html = '<h1>Collaborations</h1>' + musicTabs() + collabsHtml();
     } else if (MU.tab === 'labels') {
