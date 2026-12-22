@@ -236,7 +236,9 @@
   .toast.draft{background:#0E0F12;color:var(--pink);border:1px solid var(--pink)}
   .err{color:#FFB4A8}
   .hidden{display:none!important}
-  .loading{padding:60px 0;text-align:center;color:var(--muted)}
+  .loading{position:fixed;inset:0;z-index:150;display:flex;align-items:center;justify-content:center;background:var(--bg)}
+  .loading.hidden{display:none}
+  .loading .err{max-width:420px;padding:20px;text-align:center}
   .av{width:36px;height:36px;border-radius:18px;display:flex;align-items:center;justify-content:center;font:600 14px Montserrat,sans-serif;flex-shrink:0}
   .grid2{display:grid;gap:14px}
   .draftbar{display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--grey);border-radius:12px;padding:10px 14px;font-size:13px;color:var(--soft)}
@@ -343,7 +345,7 @@
 </head>
 <body>
 <div class="app">
-  <div id="loading" class="loading">Loading your Sheet…</div>
+  <div id="loading" class="loading"><div class="busycard"><span class="spin"></span><span>Loading your Sheet…</span></div></div>
 
   <!-- HOME -->
   <section id="v-home" class="stack hidden"></section>
@@ -679,7 +681,7 @@
     }).withFailureHandler(function (e) { end(); fail('Couldn\'t read the Sheet: ' + e.message); }).api('getData', []);
   }
   function fail(msg) {
-    if (!D) document.getElementById('loading').innerHTML = '<span class="err">' + esc(msg) + '</span>';
+    if (!D) document.getElementById('loading').innerHTML = '<div class="busycard err" style="font-weight:500">' + esc(msg) + '</div>';
     else toast(msg, true);
   }
   // Save, then re-read the Sheet. A watchdog stops the button from spinning forever.
