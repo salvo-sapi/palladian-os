@@ -223,6 +223,8 @@
   .slrow .tag{white-space:normal;line-height:1.4}
   .slsum{display:flex;gap:12px;align-items:flex-start;background:none;border:0;padding:0;color:inherit;font:inherit;cursor:pointer;width:100%;text-align:left}
   .exwrap:empty{display:none}
+  .fchk:empty{display:none}
+  .fchk{margin-top:4px}
   .exw{font-size:12.5px;color:var(--warn,#E8B86B);line-height:1.5}
   .exw.bad{color:#F08A8A}
   .exw .opt{cursor:pointer;border-bottom:1px dotted currentColor;color:var(--text)}
@@ -707,7 +709,84 @@
     else toast(msg, true);
   }
   // Save, then re-read the Sheet. A watchdog stops the button from spinning forever.
+
+  /* ---------- name checks on gigs, releases and songs ---------- */
+  // Same idea as splits and credits: a name that looks like a typo of a known one must be fixed or confirmed as new.
+  var CHK = { Gigs: { 'With': 'artist', 'Promoter': 'contact', 'Venue contact': 'contact' }, Releases: { 'Artist': 'artist', 'Label': 'label' }, Tracks: { 'Artist': 'artist', 'Remix by': 'artist' } };
+  var CHK_NEW = {}; // names confirmed as new this session: kind|name
+  var CHK_TAB = { artist: 'Artists', contact: 'Contacts', label: 'Labels' };
+  function chkPool(kind) {
+    if (kind === 'artist') return colVals('Artists', 'Artist').concat(['PALLADIAN']);
+    if (kind === 'contact') return colVals('Contacts', 'Name');
+    return uniq(colVals('Labels', 'Label').concat(relT() ? colVals('Releases', 'Label') : []));
+  }
+  function chkNames(kind, v) { return kind === 'artist' ? people(v) : [String(v == null ? '' : v).trim()].filter(Boolean); }
+  // Problems in one field: [{ name, sug }] (sug = likely typo of) and new names [{ name }]. Names already there before aren't checked.
+  function chkField(table, col, v, before) {
+    var kind = (CHK[table] || {})[col], out = { typos: [], fresh: [] }; if (!kind) return out;
+    var pool = chkPool(kind), known = {}, old = {};
+    pool.forEach(function (n) { known[norm(n)] = 1; });
+    chkNames(kind, before).forEach(function (n) { old[norm(n)] = 1; });
+    chkNames(kind, v).forEach(function (n) {
+      var k = norm(n); if (known[k] || old[k]) return;
+      var sug = CHK_NEW[kind + '|' + k] ? '' : closest(n, pool);
+      if (sug) out.typos.push({ name: n, sug: sug }); else out.fresh.push({ name: n });
+    });
+    return out;
+  }
+  // Which table and column an input belongs to: inline editor (ei-), record form (rf-) or demo form (dm-…-).
+  function chkCtx(el) {
+    var id = el && el.id || '', m;
+    if ((m = id.match(/^ei-(\d+)$/)) && EI) return { table: EI.table, i: +m[1], before: EI.row ? (T(EI.table).rows.filter(function (r) { return r.row === EI.row; })[0] || { v: [] }).v[+m[1]] : '' };
+    if ((m = id.match(/^rf-(\d+)$/)) && R) return { table: R.table, i: +m[1], before: R.orig ? R.orig[+m[1]] : '' };
+    if ((m = id.match(/^dm-.+-(\d+)$/))) return { table: 'Tracks', i: +m[1], before: '' };
+    return null;
+  }
+  function chkMsgHtml(kind, r) {
+    var tab = CHK_TAB[kind];
+    return r.typos.map(function (x) {
+      return '<div class="exw">"' + esc(x.name) + '" isn\'t in ' + tab + '. Did you mean <span class="opt" data-fold="' + esc(x.name) + '" data-fsug="' + esc(x.sug) + '">' + esc(x.sug) + '</span>? <span class="opt" data-fnew="' + esc(x.name) + '" data-fkind="' + kind + '">No, it\'s new</span></div>';
+    }).join('') + (r.fresh.length ? '<div class="exw">New: ' + r.fresh.map(function (x) { return esc(x.name); }).join(', ') + '. Added to ' + tab + ' when you save.</div>' : '');
+  }
+  function chkInput(el) {
+    var c = chkCtx(el); if (!c) return;
+    var t = T(c.table), col = t && t.cols[c.i] && t.cols[c.i].name, kind = (CHK[c.table] || {})[col]; if (!kind) return;
+    var box = el.parentNode.querySelector('.fchk[data-for="' + el.id + '"]');
+    if (!box) { box = document.createElement('div'); box.className = 'fchk'; box.dataset.for = el.id; el.insertAdjacentElement('afterend', box); }
+    box.innerHTML = chkMsgHtml(kind, chkField(c.table, col, el.value, c.before));
+  }
+  document.addEventListener('input', function (e) { if (e.target && e.target.matches && e.target.matches('input.inp')) chkInput(e.target); });
+  document.addEventListener('click', function (e) {
+    var o = e.target.closest && e.target.closest('.fchk [data-fsug], .fchk [data-fnew]'); if (!o) return;
+    var box = o.closest('.fchk'), el = $(box.dataset.for); if (!el) return;
+    document.querySelectorAll('#r-err, .err').forEach(function (x) { if (/Did you mean/.test(x.textContent)) x.textContent = ''; });
+    if (o.dataset.fnew) CHK_NEW[o.dataset.fkind + '|' + norm(o.dataset.fnew)] = 1;
+    else {
+      var from = o.dataset.fold, to = o.dataset.fsug, esc2 = from.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      el.value = el.value.replace(new RegExp('(^|,\\s*|\\s&\\s|\\sfeat\\.?\\s|\\sx\\s)' + esc2 + '(?=$|\\s*,|\\s&\\s|\\sfeat|\\sx\\s)', 'i'), function (m, pre) { return pre + to; });
+    }
+    chkInput(el);
+  });
+  // At save: stop if a likely typo is still there. Returns an error message or ''.
+  function chkSave(method, args) {
+    var table, values, orig;
+    if (method === 'addRecord') { table = args[0]; values = args[1]; }
+    else if (method === 'updateRecord') { table = args[0]; orig = args[2]; values = args[3]; }
+    else if (method === 'saveTrackFull') { table = 'Tracks'; orig = args[1]; values = args[2]; }
+    else return '';
+    var t = T(table), cols = CHK[table]; if (!t || !cols || !values) return '';
+    for (var col in cols) {
+      if (!(col in values)) continue;
+      var i = ci(t, col), r = chkField(table, col, values[col], orig && i > -1 ? orig[i] : '');
+      if (r.typos.length) {
+        document.querySelectorAll('input.inp').forEach(function (el) { chkInput(el); });
+        return '"' + r.typos[0].name + '" isn\'t in ' + CHK_TAB[cols[col]] + '. Did you mean ' + r.typos[0].sug + '? Pick the suggestion or "No, it\'s new".';
+      }
+    }
+    return '';
+  }
   function serverCall(method, args, btn, errEl, okMsg, after, onOk) {
+    var chk = chkSave(method, args || []); if (chk) { if (errEl) errEl.textContent = chk; return; }
     var done = false, label = btn.textContent;
     btn.disabled = true; btn.textContent = 'Saving…'; busy(true, 'Saving…');
     var dog = setTimeout(function () {

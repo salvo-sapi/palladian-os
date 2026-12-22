@@ -346,6 +346,7 @@ function addRecord(name, values) {
     const key = t.cols.findIndex(function (c) { return !c.auto; });
     const row = firstEmptyRow_(sh, key);
     if (row > sh.getMaxRows()) sh.insertRowsAfter(sh.getMaxRows(), 100);
+    recordNames_(name, values);
     writeRecord_(sh, t.cols, row, values);
     if (name === 'Gigs') { addGigContacts_(values); gigCoords_(sh, row, values); }
     if (name === 'Tracks') defaultCredits_(values.Title, values.Artist, values['Remix by'], values.Status);
@@ -398,6 +399,22 @@ function gigCoords_(sh, row, changed) {
   } catch (e) { /* the map just skips this gig */ }
 }
 
+// Artists and labels typed on a release or song that aren't in the Sheet yet get added (the app has already
+// asked about likely typos). Runs before the row is written, so a new label passes the Label dropdown check.
+function splitNames_(v) { return String(v || '').split(/\s*,\s*|\s+&\s+|\s+feat\.?\s+|\s+x\s+/i).map(function (x) { return x.trim(); }).filter(Boolean); }
+function recordNames_(name, values) {
+  const add = [];
+  if (name === 'Releases') {
+    splitNames_(values.Artist).forEach(function (n) { add.push({ tab: 'Artists', name: n, role: 'Collaborator', note: 'Added from the release ' + (values.Title || '') }); });
+    if (values.Label) add.push({ tab: 'Labels', name: String(values.Label).trim(), note: 'Added from the release ' + (values.Title || '') });
+  }
+  if (name === 'Tracks') {
+    splitNames_(values.Artist).forEach(function (n) { add.push({ tab: 'Artists', name: n, role: 'Collaborator', note: 'Added from the song ' + (values.Title || '') }); });
+    splitNames_(values['Remix by']).forEach(function (n) { add.push({ tab: 'Artists', name: n, role: 'Remixer', note: 'Added from the song ' + (values.Title || '') }); });
+  }
+  if (add.length) addNames_(add);
+}
+
 function addGigContacts_(values) {
   const gig = [values['Gig name'], values.Venue].filter(Boolean).join(' · ');
   addNames_([['Promoter', 'Promoter'], ['Venue contact', 'Venue manager']].filter(function (x) { return values[x[0]]; }).map(function (x) {
@@ -447,6 +464,7 @@ function updateRecord(name, row, orig, values) {
     const oldTitle = ti > -1 ? String(orig[ti] || '').trim() : '';
     const gi = name === 'Gigs' ? t.cols.findIndex(function (c) { return c.name === 'Gig'; }) : -1;
     const oldGig = gi > -1 ? String(sh.getRange(r, gi + 1).getDisplayValue()) : '';
+    recordNames_(name, ch.values);
     writeRecord_(sh, t.cols, r, ch.values);
     if (name === 'Gigs') { addGigContacts_(Object.assign({}, values, ch.values)); gigCoords_(sh, r, ch.values); }
     if (name === 'Tracks' && 'Status' in ch.values && /released/i.test(String(ch.values.Status))) {
