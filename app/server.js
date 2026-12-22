@@ -337,9 +337,18 @@ function addRecord(name, values) {
     const row = firstEmptyRow_(sh, key);
     if (row > sh.getMaxRows()) sh.insertRowsAfter(sh.getMaxRows(), 100);
     writeRecord_(sh, t.cols, row, values);
+    if (name === 'Gigs') addGigContacts_(values);
     SpreadsheetApp.flush();
     return true;
   });
+}
+
+// A promoter or venue contact typed on a gig who isn't in Contacts yet is added there with that role.
+function addGigContacts_(values) {
+  const gig = [values['Gig name'], values.Venue].filter(Boolean).join(' · ');
+  addNames_([['Promoter', 'Promoter'], ['Venue contact', 'Venue manager']].filter(function (x) { return values[x[0]]; }).map(function (x) {
+    return { tab: 'Contacts', name: values[x[0]], role: x[1], note: 'Added from the gig ' + gig };
+  }));
 }
 
 // Two values from the Sheet / the app are the same (numbers within rounding, empty = empty, text trimmed).
@@ -381,6 +390,7 @@ function updateRecord(name, row, orig, values) {
     const gi = name === 'Gigs' ? t.cols.findIndex(function (c) { return c.name === 'Gig'; }) : -1;
     const oldGig = gi > -1 ? String(sh.getRange(r, gi + 1).getDisplayValue()) : '';
     writeRecord_(sh, t.cols, r, ch.values);
+    if (name === 'Gigs') addGigContacts_(Object.assign({}, values, ch.values));
     values = ch.values;
     // A gig whose date or name changed keeps its money: "Related to" follows the new label.
     if (gi > -1) {

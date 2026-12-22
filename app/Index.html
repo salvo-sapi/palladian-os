@@ -990,7 +990,7 @@
     if (c.type === 'bool') return '<input type="checkbox" class="ei ecb" id="' + id + '"' + (v ? ' checked' : '') + '>';
     if (c.fmt === 'euro') return '<input class="' + k + '" inputmode="decimal" placeholder="0,00" id="' + id + '" value="' + (v === '' || isNaN(Number(v)) ? esc(v) : amt2(v)) + '">';
     if (c.type === 'number') return '<input class="' + k + '" inputmode="decimal" id="' + id + '" value="' + esc(v) + '">';
-    if (c.options && OPEN_LIST[c.name]) return '<input class="' + k + '" list="' + id + '-dl" id="' + id + '" value="' + esc(v) + '"><datalist id="' + id + '-dl">' + c.options.map(function (o) { return '<option value="' + esc(o) + '">'; }).join('') + '</datalist>';
+    if (OPEN_LIST[c.name] && (c.options || ROLE_FOR[c.name])) return '<input class="' + k + '" list="' + id + '-dl" id="' + id + '" placeholder="' + esc(openPh(c)) + '" value="' + esc(v) + '"><datalist id="' + id + '-dl">' + openOptions(c).map(function (o) { return '<option value="' + esc(o) + '">'; }).join('') + '</datalist>';
     if (c.options) { var o = c.options.slice(); if (v !== '' && o.indexOf(String(v)) < 0) o.push(String(v)); return '<select class="' + k + '" id="' + id + '"><option value="">—</option>' + o.map(function (x) { return '<option' + (String(v) === x ? ' selected' : '') + '>' + esc(x) + '</option>'; }).join('') + '</select>'; }
     if (/notes/i.test(col)) return '<textarea class="' + k + '" id="' + id + '">' + esc(v) + '</textarea>';
     var type = c.type === 'date' ? 'date' : /link|url/i.test(col) ? 'url' : 'text';
@@ -2374,10 +2374,18 @@
   });
 
   /* ---------- generic editor ---------- */
-  var OPEN_LIST = { 'Label': 1, 'Contact': 1 };
+  var OPEN_LIST = { 'Label': 1, 'Contact': 1, 'Promoter': 1, 'Venue contact': 1 };
+  // Gig contact fields only suggest people with a fitting role; a new name typed there is added to Contacts on save.
+  var ROLE_FOR = { 'Promoter': ['Promoter', 'Booker'], 'Venue contact': ['Venue manager', 'Promoter', 'Booker'] };
+  function openOptions(c) {
+    var roles = ROLE_FOR[c.name]; if (!roles) return c.options || [];
+    var ct = T('Contacts'); if (!ct) return c.options || [];
+    return ct.rows.filter(function (r) { return roles.indexOf(String(val(ct, r, 'Role'))) > -1; }).map(function (r) { return String(val(ct, r, 'Name')); }).filter(Boolean).sort();
+  }
+  function openPh(c) { return ROLE_FOR[c.name] ? 'Type a name (new ones are added to Contacts)' : ''; }
   function fieldHtml(c, i, v, prefix) {
     var id = (prefix || 'rf-') + i, label = esc(c.name === 'Track' ? 'Song' : c.name);
-    if (c.options && OPEN_LIST[c.name]) return '<label class="f"><span>' + label + '</span><input class="inp" list="' + id + '-dl" id="' + id + '" value="' + esc(v == null ? '' : v) + '"><datalist id="' + id + '-dl">' + c.options.map(function (o) { return '<option value="' + esc(o) + '">'; }).join('') + '</datalist></label>';
+    if (OPEN_LIST[c.name] && (c.options || ROLE_FOR[c.name])) return '<label class="f"><span>' + label + '</span><input class="inp" list="' + id + '-dl" id="' + id + '" placeholder="' + esc(openPh(c)) + '" value="' + esc(v == null ? '' : v) + '"><datalist id="' + id + '-dl">' + openOptions(c).map(function (o) { return '<option value="' + esc(o) + '">'; }).join('') + '</datalist></label>';
     if (c.type === 'bool') return '<label class="cb"><input type="checkbox" id="' + id + '"' + (v ? ' checked' : '') + '>' + label + '</label>';
     if (c.options) {
       var opts = c.options.slice(); if (v !== '' && v != null && opts.indexOf(String(v)) < 0) opts.push(String(v));
