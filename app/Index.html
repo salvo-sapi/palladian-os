@@ -863,7 +863,7 @@
     var ev = [], g = T('Gigs'), rt = T('Releases');
     if (g) g.rows.forEach(function (r) {
       var d = val(g, r, 'Date'); if (!d || /cancel/i.test(val(g, r, 'Status'))) return;
-      ev.push({ date: String(d), kind: 'gig', title: val(g, r, 'Gig name') || val(g, r, 'Venue') || 'Gig', sub: [val(g, r, 'City'), val(g, r, 'Status')].filter(Boolean).join(' · '), go: 'openGig(' + r.row + ')', art: gigFlyer(g, r) });
+      ev.push({ date: String(d), kind: 'gig', title: val(g, r, 'Gig name') || val(g, r, 'Venue') || 'Gig', sub: [gigPlace(g, r), val(g, r, 'Status')].filter(Boolean).join(' · '), go: 'openGig(' + r.row + ')', art: gigFlyer(g, r) });
     });
     if (rt) rt.rows.forEach(function (r) {
       var d = val(rt, r, 'Release date'); if (!d) return;
@@ -1325,7 +1325,7 @@
     var d = val(g, r, 'Date'), p = d ? d.split('-') : ['', '', ''];
     var fee = val(g, r, 'Fee (€)');
     return '<div class="gcard' + (past ? ' past' : '') + '" onclick="openGig(' + r.row + ')"><div class="gdate"><div class="m">' + (d ? MONTHS[+p[1] - 1].slice(0, 3).toUpperCase() : '—') + '</div><div class="d">' + (d ? +p[2] : '') + '</div></div>' + artHtml(gigFlyer(g, r), 'gfly') +
-      '<div class="grow"><div class="title" style="font-weight:600">' + esc(val(g, r, 'Gig name') || val(g, r, 'Venue') || 'Untitled gig') + '</div><div class="small muted">' + esc([val(g, r, 'Venue'), val(g, r, 'City')].filter(Boolean).join(' · ')) + '</div></div>' +
+      '<div class="grow"><div class="title" style="font-weight:600">' + esc(val(g, r, 'Gig name') || val(g, r, 'Venue') || 'Untitled gig') + '</div><div class="small muted">' + esc([val(g, r, 'Venue'), gigPlace(g, r)].filter(Boolean).join(' · ')) + '</div></div>' +
       '<div class="stack" style="gap:6px;align-items:flex-end">' + statusTag(val(g, r, 'Status')) + '<span class="s13" style="font-weight:600">' + (fee !== '' ? eur(fee) : '') + '</span></div></div>';
   }
   function renderGigs() {
@@ -1356,6 +1356,8 @@
   function setGigYear(y) { GY = y; renderGigs(); }
   // Gigs that count: dated and not cancelled (planned ones included).
   function countedGigs() { var g = T('Gigs'); return g.rows.filter(function (r) { return /^\d{4}-/.test(String(val(g, r, 'Date'))) && !/cancel/i.test(val(g, r, 'Status')); }); }
+  function gigPlace(g, r) { var c = String(val(g, r, 'City') || '').trim(), k = ci(g, 'Country') > -1 ? String(val(g, r, 'Country') || '').trim() : ''; return k && c.indexOf(',') < 0 ? (c ? c + ', ' + k : k) : c; }
+  function gigCountry(g, r) { return (ci(g, 'Country') > -1 && String(val(g, r, 'Country') || '').trim().toUpperCase()) || countryOf(val(g, r, 'City')); }
   function countryOf(city) { var p = String(city || '').split(','); return p.length > 1 ? p[p.length - 1].trim().toUpperCase() : ''; }
   function gigYearHtml() {
     var g = T('Gigs'), y = String(GY), all = countedGigs();
@@ -1363,7 +1365,7 @@
     var minY = Math.min.apply(null, years.concat([GY])), maxY = Math.max.apply(null, years.concat([new Date().getFullYear(), GY]));
     var list = all.filter(function (r) { return String(val(g, r, 'Date')).slice(0, 4) === y; }).sort(function (a, b) { return val(g, a, 'Date') < val(g, b, 'Date') ? -1 : 1; });
     var cities = {}, countries = {}, fees = 0;
-    list.forEach(function (r) { var c = String(val(g, r, 'City') || '').trim(); if (c) cities[c.split(',')[0].trim().toLowerCase()] = 1; var k = countryOf(c); if (k) countries[k] = 1; fees += Number(val(g, r, 'Fee (€)')) || 0; });
+    list.forEach(function (r) { var c = String(val(g, r, 'City') || '').trim(); if (c) cities[c.split(',')[0].trim().toLowerCase()] = 1; var k = gigCountry(g, r); if (k) countries[k] = 1; fees += Number(val(g, r, 'Fee (€)')) || 0; });
     var per = []; for (var i = 0; i < 12; i++) per.push(0);
     list.forEach(function (r) { per[+String(val(g, r, 'Date')).slice(5, 7) - 1]++; });
     var top = Math.max.apply(null, per.concat([1])), nowM = String(new Date().getFullYear()) === y ? new Date().getMonth() : -1;
@@ -1456,8 +1458,7 @@
     return '<div class="stack editing" style="gap:16px">' +
       '<div class="row"><button class="iconbtn" onclick="cancelEdit()" aria-label="Cancel">‹</button>' + bar + '</div><div class="err" id="ei-err"></div>' +
       '<div class="stack" style="gap:8px"><div class="erow">' + E('Date', 'sm') + E('Status', 'sm') + '</div>' + E('Gig name', 'big') +
-        '<div class="two">' + E('Venue') + E('City') + '</div>' +
-        '<div class="stack" style="gap:0">' + K('Gig slot', 'Gig slot') + K('Performance type', 'Performance type') + K('Set length (min)', 'Set length (min)') + K('Set length', 'Set length') + K('With', 'With') + '</div></div>' +
+        '<div class="stack" style="gap:0">' + K('Venue', 'Venue') + K('City', 'City') + K('Country', 'Country') + K('Gig slot', 'Gig slot') + K('Performance type', 'Performance type') + K('Set length (min)', 'Set length (min)') + K('Set length', 'Set length') + K('With', 'With') + '</div></div>' +
       '<div class="grid2"><div class="stack">' +
         '<div class="card"><h2>Contacts</h2><div class="stack" style="gap:0;margin-top:6px">' + K('Promoter', 'Promoter') + K('Venue contact', 'Venue contact') + '</div></div>' +
         '<div class="card stack" style="gap:10px"><h2>Travel party</h2>' + E('Travel party') + (bools ? '<div class="stack" style="gap:6px">' + bools + '</div>' : '') + K('Travel notes', 'Travel notes') + '</div>' +
@@ -1575,7 +1576,7 @@
     var entries = D.rows.filter(function (x) { return x.related === label; });
     var inc = entries.filter(function (x) { return x.type === 'Income'; }), out = entries.filter(function (x) { return x.type === 'Expense'; });
     var sIn = inc.reduce(function (s, x) { return s + total(x); }, 0), sOut = out.reduce(function (s, x) { return s + total(x); }, 0);
-    var venue = val(g, r, 'Venue'), city = val(g, r, 'City');
+    var venue = val(g, r, 'Venue'), city = gigPlace(g, r);
     var maps = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent([venue, city].filter(Boolean).join(', '));
     var facts = [val(g, r, 'Gig slot'), val(g, r, 'Performance type'), val(g, r, 'Set length (min)') ? val(g, r, 'Set length (min)') + ' min' : ''].filter(Boolean);
     var prom = val(g, r, 'Promoter'), vc = val(g, r, 'Venue contact');
