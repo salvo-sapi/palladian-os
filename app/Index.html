@@ -212,6 +212,13 @@
   .dhead span{background:var(--grey);color:var(--text);border-radius:999px;padding:1px 8px;font-size:11px;letter-spacing:0}
   .dplay{width:32px;height:32px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:var(--grey);color:var(--text);font-size:11px;text-decoration:none;flex-shrink:0}
   .dplay:hover{background:var(--pink);color:#111}
+  #addm{position:fixed;inset:0;z-index:150;display:flex;align-items:flex-end;justify-content:center;background:rgba(6,7,9,.55);opacity:0;pointer-events:none;transition:opacity .15s}
+  #addm.on{opacity:1;pointer-events:auto}
+  #addm .sheet{background:#1A1C21;border:1px solid var(--line);border-radius:20px 20px 0 0;width:100%;max-width:480px;padding:18px 16px calc(22px + env(safe-area-inset-bottom));display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+  #addm .sheet h3{grid-column:1/-1;margin:0 0 4px;font-size:15px;color:var(--soft);font-weight:600}
+  #addm button{background:#22252B;border:1px solid var(--line);border-radius:14px;color:var(--text);padding:14px 6px;display:flex;flex-direction:column;align-items:center;gap:6px;font-size:13px;cursor:pointer}
+  #addm button .i{font-size:20px;color:var(--pink);line-height:1}
+  @media (min-width:900px){ #addm{align-items:center} #addm .sheet{border-radius:20px;padding:20px} }
   #busy{position:fixed;inset:0;z-index:200;display:flex;align-items:center;justify-content:center;background:rgba(6,7,9,.35);opacity:0;pointer-events:none;transition:opacity .15s}
   #busy.on{opacity:1;pointer-events:auto}
   .busycard{display:flex;align-items:center;gap:12px;background:var(--card,#1E2026);border:1px solid var(--line);border-radius:14px;padding:14px 20px;font-weight:600;box-shadow:0 18px 50px rgba(0,0,0,.45)}
@@ -525,6 +532,17 @@
   </div>
   <button data-v="artists"><span class="ic">☺</span>Artists</button>
 </nav>
+<div id="addm" onclick="if(event.target===this)addMenu(false)"><div class="sheet"><h3>Add…</h3>
+  <button onclick="addGo('income')"><span class="i">€</span>Income</button>
+  <button onclick="addGo('expense')"><span class="i">−</span>Expense</button>
+  <button onclick="addGo('gig')"><span class="i">▦</span>Gig</button>
+  <button onclick="addGo('release')"><span class="i">◎</span>Release</button>
+  <button onclick="addGo('demo')"><span class="i">♪</span>Song / demo</button>
+  <button onclick="addGo('artist')"><span class="i">☺</span>Artist</button>
+  <button onclick="addGo('contact')"><span class="i">✆</span>Contact</button>
+  <button onclick="addGo('label')"><span class="i">▤</span>Label</button>
+  <button onclick="addMenu(false)"><span class="i">×</span>Cancel</button>
+</div></div>
 <div class="toast" id="toast"></div>
 
 <script>
@@ -537,7 +555,7 @@
   var currentGigRow = null, gigMoneyOpen = false;
   var MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
   var desktop = window.matchMedia('(min-width:900px)').matches;
-  var SINGULAR = { Gigs: 'gig', Tracks: 'song', Releases: 'release', Splits: 'split', Contacts: 'contact', Tracklists: 'tracklist entry', Artists: 'artist', Credits: 'credit' };
+  var SINGULAR = { Gigs: 'gig', Tracks: 'song', Releases: 'release', Splits: 'split', Contacts: 'contact', Tracklists: 'tracklist entry', Artists: 'artist', Credits: 'credit', Labels: 'label' };
 
   /* ---------- small helpers ---------- */
   // Amounts always with 2 decimals; charts use whole euros with no separators.
@@ -879,6 +897,19 @@
       show(g);
     };
   });
+  // Home +: one place to add anything.
+  function addMenu(on) { $('addm').classList.toggle('on', !!on); }
+  function addGo(k) {
+    addMenu(false);
+    if (k === 'income') return openNewIncome();
+    if (k === 'expense') { openNew(); if (N.kind !== 'Expense') { N.kind = 'Expense'; renderForm(); entryBase = entrySnap(); } return; }
+    if (k === 'gig') return newRecord('Gigs');
+    if (k === 'release') return addRec('Releases');
+    if (k === 'demo') return newDemo();
+    if (k === 'artist') return addRec('Artists');
+    if (k === 'contact') return newRecord('Contacts');
+    if (k === 'label') return addRec('Labels');
+  }
   function openNew(related) {
     resetForm();
     var restored = applyEntryDraft();
@@ -1345,7 +1376,7 @@
     el.innerHTML =
       '<div class="row"><div><div class="num" style="font-size:17px;color:var(--pink);margin-bottom:6px">Hey PALLADIAN</div>' +
         '<h1>' + esc(now.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })) + '</h1><div class="s13 muted" style="margin-top:4px">' + esc(nextLine) + '</div></div>' +
-        (desktop ? '<button class="iconbtn plus" onclick="openNew()" aria-label="New finance entry">+</button>' : '') + '</div>' +
+        '<button class="iconbtn plus" onclick="addMenu(true)" aria-label="Add something">+</button></div>' +
       '<div class="hgrid">' +
         '<div class="h-stats">' + statsHtml() + '</div>' +
         upCard + '<div class="h-cal">' + calHtml(ev) + '</div>' + musicCard +
