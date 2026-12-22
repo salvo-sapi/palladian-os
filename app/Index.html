@@ -2313,8 +2313,10 @@
       var f = MU.filter, rows = filteredReleases(f);
       html = '<div class="row" style="justify-content:flex-start"><button class="iconbtn" onclick="goBack()" aria-label="Back">‹</button><div class="grow"><div class="eyebrow">' + (f.type === 'label' ? 'LABEL' : 'ARTIST') + '</div><h1 style="font-size:24px">' + esc(f.name) + '</h1>' + artistInfo(f) + '</div></div>' + labelInfo(f) +
         (f.type === 'artist' ? collabSongsHtml(f.name) : '') +
-        (f.type === 'artist' && !rows.length ? '' : '<div class="row" style="margin-top:8px">' + (f.type === 'artist' ? '<h2>Releases</h2>' : '') + '<span class="s13 muted"' + (f.type === 'artist' ? ' style="margin-right:auto;margin-left:10px"' : '') + '>' + rows.length + ' release' + (rows.length === 1 ? '' : 's') + '</span>' + layoutToggle() + '</div>' +
-        '<div class="stack" style="gap:' + (MU.layout === 'detailed' ? 12 : 2) + 'px">' + (rows.map(releaseItem).join('') || '<div class="muted s13">No releases.</div>') + '</div>') +
+        (f.type === 'artist' && !rows.length ? '' : '<div class="row" style="margin-top:8px">' + (f.type === 'artist' ? '<h2>Releases</h2>' : '') + '<span class="s13 muted"' + (f.type === 'artist' ? ' style="margin-right:auto;margin-left:10px"' : '') + '>' + rows.length + ' release' + (rows.length === 1 ? '' : 's') + '</span>' + (f.type === 'artist' ? '' : layoutToggle()) + '</div>' +
+        (function () { var keep = MU.layout, h; if (f.type === 'artist') MU.layout = 'list';
+          h = '<div class="stack" style="gap:' + (MU.layout === 'detailed' ? 12 : 2) + 'px">' + (rows.map(releaseItem).join('') || '<div class="muted s13">No releases.</div>') + '</div>';
+          MU.layout = keep; return h; })()) +
         (f.type === 'artist' ? gigsWithHtml(f.name) : '');
     } else if (MU.tab === 'overview') {
       html = '<div class="row"><h1>Music</h1>' + (desktop ? '<button class="iconbtn plus" onclick="newDemo()" aria-label="New demo">+</button>' : '') + '</div>' + musicTabs() + overviewHtml();
