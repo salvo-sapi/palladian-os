@@ -730,6 +730,7 @@
     chkNames(kind, before).forEach(function (n) { old[norm(n)] = 1; });
     chkNames(kind, v).forEach(function (n) {
       var k = norm(n); if (known[k] || old[k]) return;
+      if (kind === 'label' && (/,|&/.test(n) || norm(n) === 'palladian' || artistRec(n))) return; // self-release: artists as label
       var sug = CHK_NEW[kind + '|' + k] ? '' : closest(n, pool);
       if (sug) out.typos.push({ name: n, sug: sug }); else out.fresh.push({ name: n });
     });
@@ -793,7 +794,7 @@
     var dog = setTimeout(function () {
       if (done) return; done = true; btn.disabled = false; btn.textContent = label; busy(false);
       errEl.textContent = 'This is taking too long. Check the Sheet: if the change is there, reload the app.';
-    }, 30000);
+    }, 75000);
     var run = google.script.run.withSuccessHandler(function (res) {
       if (done) return; done = true; clearTimeout(dog); btn.disabled = false; btn.textContent = label; busy(false);
       toast(okMsg); if (onOk) onOk(); NAV.replace = true;

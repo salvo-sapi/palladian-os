@@ -406,7 +406,9 @@ function recordNames_(name, values) {
   const add = [];
   if (name === 'Releases') {
     splitNames_(values.Artist).forEach(function (n) { add.push({ tab: 'Artists', name: n, role: 'Collaborator', note: 'Added from the release ' + (values.Title || '') }); });
-    if (values.Label) add.push({ tab: 'Labels', name: String(values.Label).trim(), note: 'Added from the release ' + (values.Title || '') });
+    // a self-release lists artists as the label ("PALLADIAN, Jeremy Ragheb"): that isn't a new label
+    const lab = String(values.Label || '').trim();
+    if (lab && !/,|&/.test(lab) && lab.toLowerCase() !== 'palladian') add.push({ tab: 'Labels', name: lab, note: 'Added from the release ' + (values.Title || '') });
   }
   if (name === 'Tracks') {
     splitNames_(values.Artist).forEach(function (n) { add.push({ tab: 'Artists', name: n, role: 'Collaborator', note: 'Added from the song ' + (values.Title || '') }); });
@@ -539,12 +541,19 @@ function renameEverywhere_(name, oldT, newT) {
 function addNames_(list) {
   if (!list || !list.length) return;
   const keyOf = { Contacts: 'Name', Labels: 'Label', Artists: 'Artist' };
+  const known = {}; // each tab's names are read once per save, not once per name
+  const namesOf = function (tabName) {
+    if (!known[tabName]) { const sh0 = sheet_(tabName), h = headers_(sh0), k = h[keyOf[tabName]], last = sh0.getLastRow(); known[tabName] = {};
+      if (k !== undefined && last > 1) sh0.getRange(2, k + 1, last - 1, 1).getValues().forEach(function (r) { known[tabName][String(r[0]).trim().toLowerCase()] = 1; }); }
+    return known[tabName];
+  };
   list.forEach(function (p) {
     const tabName = keyOf[p.tab] ? p.tab : 'Contacts', key = keyOf[tabName];
     const n = String(p.name || '').trim(); if (!n) return;
+    if (namesOf(tabName)[n.toLowerCase()]) return;
+    namesOf(tabName)[n.toLowerCase()] = 1;
     const t = table_(tabName), sh = sheet_(tabName);
     const ki = t.cols.findIndex(function (c) { return c.name === key; }); if (ki < 0) return;
-    if (t.rows.some(function (r) { return String(r.v[ki]).trim().toLowerCase() === n.toLowerCase(); })) return;
     const row = firstEmptyRow_(sh, ki);
     if (row > sh.getMaxRows()) sh.insertRowsAfter(sh.getMaxRows(), 100);
     const v = {}; v[key] = n;
