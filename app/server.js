@@ -572,7 +572,7 @@ function saveSetlist(gig, items, before) {
     const known = {}; tt.rows.forEach(function (r) { known[String(r.v[ti]).trim().toLowerCase()] = true; });
     const tsh = sheet_('Tracks');
     items.forEach(function (it) {
-      const t = String(it.track || '').trim(); if (!t || known[t.toLowerCase()]) return;
+      const t = String(it.track || '').trim(); if (!t || /^-{3,}$/.test(t) || known[t.toLowerCase()]) return;  // "---" is a pause, not a song
       known[t.toLowerCase()] = true;
       const row = firstEmptyRow_(tsh, ti);
       if (row > tsh.getMaxRows()) tsh.insertRowsAfter(tsh.getMaxRows(), 50);

@@ -191,6 +191,10 @@
   .dhead span{background:var(--grey);color:var(--text);border-radius:999px;padding:1px 8px;font-size:11px;letter-spacing:0}
   .dplay{width:32px;height:32px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:var(--grey);color:var(--text);font-size:11px;text-decoration:none;flex-shrink:0}
   .dplay:hover{background:var(--pink);color:#111}
+  .slpause{display:flex;align-items:center;gap:10px;color:var(--muted);font-size:12px;letter-spacing:.08em;text-transform:uppercase;padding:8px 0;break-inside:avoid}
+  .slpause:before,.slpause:after{content:'';flex:1;border-top:1px dashed var(--line2)}
+  .slrow-pause .slnote{font-style:italic}
+  .slrow .tag{white-space:normal;line-height:1.4}
   .slsum{display:flex;gap:12px;align-items:flex-start;background:none;border:0;padding:0;color:inherit;font:inherit;cursor:pointer;width:100%;text-align:left}
   @media (min-width:900px){ .slcols{columns:2;column-gap:28px} .slcols .tl{break-inside:avoid} }
   .exwrap:empty{display:none}
@@ -1408,45 +1412,58 @@
       .map(function (x) { return { track: String(val(st, x, 'Track') || ''), notes: String(val(st, x, 'Notes') || '') }; });
   }
   var slOpen = null;
+  // A pause between songs is stored as "---" in the Setlists tab (its note says what it is: "Break", "Encore"…).
+  var PAUSE = '---';
+  function isPause(t) { return /^\s*-{3,}\s*$/.test(String(t || '')); }
+  function slCount(items) { var n = items.filter(function (x) { return !isPause(x.track); }).length, p = items.length - n; return n + ' song' + (n === 1 ? '' : 's') + (p ? ' · ' + p + ' pause' + (p === 1 ? '' : 's') : ''); }
   function setlistHtml(g, r) {
     var st = T('Setlists');
     if (!st) return '<div class="card stack" style="gap:6px"><div class="hhead"><h2>Setlist</h2></div><div class="s13 muted">Setlists need the latest Code.gs. Paste it in Apps Script and deploy a new version.</div></div>';
     var label = gigLabel(g, r), tr = trkT(), items = SL && SL.gig === label ? SL.items : setlistOf(label), ed = !!(SL && SL.gig === label);
     var len = val(g, r, 'Set length (min)');
     var meta = function (t) {
+      if (isPause(t)) return '';
       var rec = byTitle(tr, t); if (!rec) return ed ? '<span class="tag">new song · goes to Demos when you save</span>' : '<span class="tag warn">not in the Sheet</span>';
       var bits = [val(tr, rec, 'BPM') ? val(tr, rec, 'BPM') + ' BPM' : '', val(tr, rec, 'Key')].filter(Boolean);
       if (!/released/i.test(val(tr, rec, 'Status'))) bits.unshift('unreleased');
       return esc(bits.join(' · '));
     };
     var head = '<div class="hhead"><h2>Setlist</h2>' + (ed ? '' : '<a href="#" onclick="slStart(' + r.row + ');return false">' + (items.length ? 'Edit' : 'Build setlist') + '</a>') + '</div>';
-    var sub = '<div class="small muted">' + items.length + ' song' + (items.length === 1 ? '' : 's') + (len ? ' · ' + esc(len) + ' min set' : '') + '</div>';
+    var sub = '<div class="small muted">' + slCount(items) + (len ? ' · ' + esc(len) + ' min set' : '') + '</div>';
     if (!ed) {
       if (!items.length) return '<div class="card stack" style="gap:8px">' + head + '<div class="s13 muted">No setlist yet.</div></div>';
       // Compact by default: the song names in one line. Expand for the numbered list with BPM, key and notes.
       var open = slOpen === label;
-      var preview = items.slice(0, 6).map(function (x) { return esc(x.track); }).join(', ') + (items.length > 6 ? ', <span class="muted">+' + (items.length - 6) + ' more</span>' : '');
+      var shown = items.slice(0, 7), songsLeft = items.slice(7).filter(function (x) { return !isPause(x.track); }).length;
+      var preview = shown.map(function (x) { return isPause(x.track) ? '<span class="muted">|</span>' : esc(x.track); }).join(', ').replace(/, (<span class="muted">\|<\/span>), /g, ' $1 ') + (songsLeft ? ', <span class="muted">+' + songsLeft + ' more</span>' : '');
       return '<div class="card stack" style="gap:8px">' + head +
         '<button class="slsum" data-g="' + esc(label) + '" onclick="slOpen=slOpen===this.dataset.g?null:this.dataset.g;renderGig()">' +
           '<span class="grow" style="text-align:left">' + sub.replace('<div class="small muted">', '<div class="small muted" style="margin-bottom:4px">') + (open ? '' : '<div class="s13">' + preview + '</div>') + '</span><span class="muted">' + (open ? 'Hide ▴' : 'Show all ▾') + '</span></button>' +
-        (open ? '<div class="slcols">' + items.map(function (x, i) {
-          return '<div class="tl" data-go="trk" data-k="' + esc(x.track) + '"><span class="n">' + (i + 1) + '</span><span class="grow">' + esc(x.track) +
+        (open ? '<div class="slcols">' + (function () { var k = 0; return items.map(function (x) {
+          if (isPause(x.track)) return '<div class="slpause"><span>' + esc(x.notes || 'Pause') + '</span></div>';
+          k++;
+          return '<div class="tl" data-go="trk" data-k="' + esc(x.track) + '"><span class="n">' + k + '</span><span class="grow">' + esc(x.track) +
             '<span class="small muted" style="display:block">' + meta(x.track) + (x.notes ? ' · ' + esc(x.notes) : '') + '</span></span></div>';
-        }).join('') + '</div>' : '') + '</div>';
+        }).join(''); })() + '</div>' : '') + '</div>';
     }
     var others = {}; st.rows.forEach(function (x) { var gl = String(val(st, x, 'Gig')); if (gl && gl !== label) others[gl] = 1; });
     var opts = tr.rows.slice().sort(function (a, b) { return String(val(tr, a, 'Title')).localeCompare(String(val(tr, b, 'Title'))); })
       .map(function (x) { return '<option value="' + esc(val(tr, x, 'Title')) + '">' + (/released/i.test(val(tr, x, 'Status')) ? '' : 'unreleased') + '</option>'; }).join('');
     return '<div class="card stack editing" style="gap:10px">' + head + sub +
-      '<div class="stack" style="gap:6px">' + (items.map(function (x, i) {
+      '<div class="stack" style="gap:6px">' + ((function () { var k = 0; return items.map(function (x, i) {
+        var drag = 'draggable="true" data-i="' + i + '" ondragstart="slDragStart(event)" ondragover="slDragOver(event)" ondragleave="this.classList.remove(\'over\')" ondrop="slDrop(event)"';
+        var btns = '<div class="slbtns"><button onclick="slMove(' + i + ',-1)" aria-label="Move up"' + (i ? '' : ' disabled') + '>↑</button><button onclick="slMove(' + i + ',1)" aria-label="Move down"' + (i < items.length - 1 ? '' : ' disabled') + '>↓</button><button class="rm" onclick="slDel(' + i + ')">Remove</button></div>';
+        if (isPause(x.track)) return '<div class="slrow slrow-pause" ' + drag + '><span class="slhandle" title="Drag to reorder">⋮⋮</span><span class="n">—</span>' +
+          '<div class="grow" style="min-width:0"><div class="row" style="gap:8px"><input class="slnote" style="margin:0" placeholder="Pause (e.g. Break, Encore)" value="' + esc(x.notes) + '" oninput="SL.items[' + i + '].notes=this.value">' + btns + '</div></div></div>';
+        k++;
         return '<div class="slrow" draggable="true" data-i="' + i + '" ondragstart="slDragStart(event)" ondragover="slDragOver(event)" ondragleave="this.classList.remove(\'over\')" ondrop="slDrop(event)">' +
-          '<span class="slhandle" title="Drag to reorder">⋮⋮</span><span class="n">' + (i + 1) + '</span>' +
+          '<span class="slhandle" title="Drag to reorder">⋮⋮</span><span class="n">' + k + '</span>' +
           '<div class="grow" style="min-width:0"><div class="row" style="gap:8px"><div class="title" style="font-size:14px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(x.track) + '</div>' +
             '<div class="slbtns"><button onclick="slMove(' + i + ',-1)" aria-label="Move up"' + (i ? '' : ' disabled') + '>↑</button><button onclick="slMove(' + i + ',1)" aria-label="Move down"' + (i < items.length - 1 ? '' : ' disabled') + '>↓</button><button class="rm" onclick="slDel(' + i + ')">Remove</button></div></div>' +
           '<div class="small muted">' + meta(x.track) + '</div>' +
           '<input class="slnote" placeholder="Add a note…" value="' + esc(x.notes) + '" oninput="SL.items[' + i + '].notes=this.value"></div></div>';
-      }).join('') || '<div class="s13 muted">Add your first song below.</div>') + '</div>' +
-      '<div class="row" style="gap:8px"><input class="inp" id="sl-add" list="sl-tracks" placeholder="Add a song…" style="flex:1" onkeydown="if(event.key===\'Enter\'){event.preventDefault();slAdd()}"><datalist id="sl-tracks">' + opts + '</datalist><button class="pill" onclick="slAdd()">Add</button></div>' +
+      }).join(''); })() || '<div class="s13 muted">Add your first song below.</div>') + '</div>' +
+      '<div class="row" style="gap:8px"><input class="inp" id="sl-add" list="sl-tracks" placeholder="Add a song…" style="flex:1" onkeydown="if(event.key===\'Enter\'){event.preventDefault();slAdd()}"><datalist id="sl-tracks">' + opts + '</datalist><button class="pill" onclick="slAdd()">Add</button><button class="pill ghost" onclick="slPause()" title="Add a pause between songs">+ Pause</button></div>' +
       (Object.keys(others).length ? '<div class="row" style="gap:8px"><select class="inp" id="sl-copy" style="flex:1"><option value="">Copy the setlist of another gig…</option>' + Object.keys(others).sort().reverse().map(function (k) { return '<option>' + esc(k) + '</option>'; }).join('') + '</select><button class="pill ghost" onclick="slCopy()">Copy</button></div>' : '') +
       '<div class="err" id="sl-err"></div>' +
       '<div class="row" style="justify-content:flex-start;gap:8px"><button class="pill" style="background:var(--pink);color:#111;padding:0 22px" onclick="slSave(this)">Save</button><button class="pill ghost" onclick="SL=null;renderGig()">Cancel</button></div></div>';
@@ -1468,8 +1485,10 @@
   function slDel(i) { SL.items.splice(i, 1); renderGig(); }
   // A song that isn't in Songs yet is added as a new demo when the setlist is saved.
   // If it looks like a typo of an existing song, ask first.
+  function slPause() { SL.items.push({ track: PAUSE, notes: '' }); renderGig(); var r = document.querySelectorAll('.slrow-pause input'); if (r.length) r[r.length - 1].focus(); }
   function slAdd(force) {
     var f = $('sl-add'), v = f.value.trim(); if (!v) return;
+    if (isPause(v)) { f.value = ''; slPause(); return; }
     var titles = trkT().rows.map(function (x) { return String(val(trkT(), x, 'Title')); });
     var hit = titles.filter(function (t) { return norm(t) === norm(v); })[0];
     if (!hit && !force) {
