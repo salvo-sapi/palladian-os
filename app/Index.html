@@ -186,6 +186,13 @@
   .slbtns .rm:hover{color:#E8838B}
   .exrow{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.6fr) 64px auto;gap:6px;align-items:center}
   .exwrap{grid-column:1/-1}
+  .dgroup{margin-top:18px}
+  .dhead{font-size:12px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);display:flex;gap:8px;align-items:center;margin-bottom:4px}
+  .dhead span{background:var(--grey);color:var(--text);border-radius:999px;padding:1px 8px;font-size:11px;letter-spacing:0}
+  .dplay{width:32px;height:32px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:var(--grey);color:var(--text);font-size:11px;text-decoration:none;flex-shrink:0}
+  .dplay:hover{background:var(--pink);color:#111}
+  .slsum{display:flex;gap:12px;align-items:flex-start;background:none;border:0;padding:0;color:inherit;font:inherit;cursor:pointer;width:100%;text-align:left}
+  @media (min-width:900px){ .slcols{columns:2;column-gap:28px} .slcols .tl{break-inside:avoid} }
   .exwrap:empty{display:none}
   .exw{font-size:12.5px;color:var(--warn,#E8B86B);line-height:1.5}
   .exw.bad{color:#F08A8A}
@@ -1400,6 +1407,7 @@
       .sort(function (a, b) { return (Number(val(st, a, '#')) || 0) - (Number(val(st, b, '#')) || 0); })
       .map(function (x) { return { track: String(val(st, x, 'Track') || ''), notes: String(val(st, x, 'Notes') || '') }; });
   }
+  var slOpen = null;
   function setlistHtml(g, r) {
     var st = T('Setlists');
     if (!st) return '<div class="card stack" style="gap:6px"><div class="hhead"><h2>Setlist</h2></div><div class="s13 muted">Setlists need the latest Code.gs. Paste it in Apps Script and deploy a new version.</div></div>';
@@ -1415,10 +1423,16 @@
     var sub = '<div class="small muted">' + items.length + ' song' + (items.length === 1 ? '' : 's') + (len ? ' · ' + esc(len) + ' min set' : '') + '</div>';
     if (!ed) {
       if (!items.length) return '<div class="card stack" style="gap:8px">' + head + '<div class="s13 muted">No setlist yet.</div></div>';
-      return '<div class="card stack" style="gap:8px">' + head + sub + '<div>' + items.map(function (x, i) {
-        return '<div class="tl" data-go="trk" data-k="' + esc(x.track) + '"><span class="n">' + (i + 1) + '</span><span class="grow">' + esc(x.track) +
-          '<span class="small muted" style="display:block">' + meta(x.track) + (x.notes ? ' · ' + esc(x.notes) : '') + '</span></span></div>';
-      }).join('') + '</div></div>';
+      // Compact by default: the song names in one line. Expand for the numbered list with BPM, key and notes.
+      var open = slOpen === label;
+      var preview = items.slice(0, 6).map(function (x) { return esc(x.track); }).join(', ') + (items.length > 6 ? ', <span class="muted">+' + (items.length - 6) + ' more</span>' : '');
+      return '<div class="card stack" style="gap:8px">' + head +
+        '<button class="slsum" data-g="' + esc(label) + '" onclick="slOpen=slOpen===this.dataset.g?null:this.dataset.g;renderGig()">' +
+          '<span class="grow" style="text-align:left">' + sub.replace('<div class="small muted">', '<div class="small muted" style="margin-bottom:4px">') + (open ? '' : '<div class="s13">' + preview + '</div>') + '</span><span class="muted">' + (open ? 'Hide ▴' : 'Show all ▾') + '</span></button>' +
+        (open ? '<div class="slcols">' + items.map(function (x, i) {
+          return '<div class="tl" data-go="trk" data-k="' + esc(x.track) + '"><span class="n">' + (i + 1) + '</span><span class="grow">' + esc(x.track) +
+            '<span class="small muted" style="display:block">' + meta(x.track) + (x.notes ? ' · ' + esc(x.notes) : '') + '</span></span></div>';
+        }).join('') + '</div>' : '') + '</div>';
     }
     var others = {}; st.rows.forEach(function (x) { var gl = String(val(st, x, 'Gig')); if (gl && gl !== label) others[gl] = 1; });
     var opts = tr.rows.slice().sort(function (a, b) { return String(val(tr, a, 'Title')).localeCompare(String(val(tr, b, 'Title'))); })
@@ -1491,13 +1505,21 @@
     var line = function (x) { return '<div class="kv"><span style="color:var(--text)">' + esc(x.desc || x.cat) + '</span><span class="' + (x.type === 'Income' ? 'in' : 'out') + '" style="font-weight:600">' + (x.type === 'Income' ? '+' : '-') + eur(total(x)) + '</span></div>'; };
     var contract = val(g, r, 'Contract link'), flyer = gigFlyer(g, r);
     if (editing('Gigs', r)) { el.innerHTML = gigEditHtml(g, r); return; }
+    // All the facts of the gig first, only the ones that are filled in.
+    var dk = function (label, v) { return v === '' || v == null ? '' : '<div class="kv"><span>' + label + '</span><span style="color:var(--text);text-align:right">' + v + '</span></div>'; };
+    var sold = val(g, r, 'Tickets sold'), price = val(g, r, 'Ticket price (€)');
+    var details = dk('Slot', esc(val(g, r, 'Gig slot'))) + dk('With', esc(val(g, r, 'With'))) + dk('Show', esc(val(g, r, 'Performance type'))) +
+      dk('Set length', val(g, r, 'Set length (min)') ? esc(val(g, r, 'Set length (min)')) + ' min' : '') +
+      dk('Fee', val(g, r, 'Fee (€)') !== '' ? eur(val(g, r, 'Fee (€)')) : '') +
+      dk('Tickets', sold !== '' && sold != null ? grp(Number(sold), 0) + ' sold' + (price ? ' · ' + eur(price) + ' each' : '') : (price ? eur(price) + ' each' : ''));
+    var detailsCard = '<div class="card stack" style="gap:0"><h2 style="margin-bottom:6px">Details</h2>' + (details || '<div class="s13 muted">No details yet. Tap Edit to add slot, show type, set length and fee.</div>') + '</div>';
     el.innerHTML =
       '<div class="row"><button class="iconbtn" onclick="goBack()" aria-label="Back">‹</button><div class="row" style="gap:8px">' + statusTag(val(g, r, 'Status')) + '<a href="#" class="elink" onclick="startEdit(\'Gigs\',' + r.row + ');return false">Edit</a></div></div>' +
       (flyer ? '<div class="gighead"><a class="art gflyer" href="' + esc(val(g, r, 'Flyer link')) + '" target="_blank" rel="noopener"><img src="' + esc(flyer) + '" alt="Flyer" onerror="this.remove()">♪</a>' : '') +
       '<div class="stack" style="gap:6px;min-width:0"><div class="s13 muted">' + esc(longDate(val(g, r, 'Date'))) + '</div><h1>' + esc(val(g, r, 'Gig name') || 'Untitled gig') + '</h1>' +
       ((venue || city) ? '<a href="' + maps + '" target="_blank" class="s13" style="color:var(--soft)">📍 ' + esc([venue, city].filter(Boolean).join(' · ')) + '</a>' : '') +
-      (facts.length ? '<div class="chips">' + facts.map(function (f) { return '<span class="tag">' + esc(f) + '</span>'; }).join('') + '</div>' : '') + '</div>' + (flyer ? '</div>' : '') +
-      '<div class="grid2"><div class="stack">' + setlistHtml(g, r) +
+      '</div>' + (flyer ? '</div>' : '') +
+      '<div class="grid2"><div class="stack">' + detailsCard +
       '<div class="card"><h2>Contacts</h2><div class="list">' +
         (prom ? contactRow(prom, 'Promoter', contactByName(prom)) : '') + (vc ? contactRow(vc, 'Venue contact', contactByName(vc)) : '') +
         (!prom && !vc ? '<div class="muted s13" style="padding:8px 0">No contacts yet. Tap Edit to add the promoter.</div>' : '') + '</div></div>' +
@@ -1513,7 +1535,7 @@
           '<div class="small muted" style="font-weight:600;letter-spacing:.08em;margin-top:6px">OUT</div>' + (out.map(line).join('') || '<div class="s13 muted">No costs yet.</div>') +
           '<div class="two" style="margin-top:8px"><button class="pill" onclick="openNew(\'' + esc(label).replace(/'/g, '\\\'') + '\')">+ Add expense</button><button class="pill" onclick="openNewIncome(\'' + esc(label).replace(/'/g, '\\\'') + '\')">+ Add income</button></div>'
         ) : '') +
-      '</div></div>';
+      '</div></div>' + setlistHtml(g, r);
   }
   function openNewIncome(related) { if (!openNew(related)) { N.kind = 'Income'; renderForm(); entryBase = entrySnap(); } }
   function setRelated(related) {
@@ -1815,7 +1837,7 @@
     }).join('') + '</div>';
   }
   function muTab(t) {
-    if (isPop() && t !== 'songs') sideStack = [];
+    if (isPop() && t !== 'songs' && t !== 'demos') sideStack = [];
     MU.tab = t; MU.filter = null;
     if (desktop) renderSideInto($('mu-side'));
     if (view !== 'music') show('music'); else { renderMusicMain(); var m = $('mu-main'); m.classList.remove('fade'); void m.offsetWidth; m.classList.add('fade'); navPush(); }
@@ -1946,14 +1968,34 @@
   var DEMO_SKIP = /^(ISRC|Releases|Splits)$/i;
   function demoFields(t) { return t.cols.map(function (c, i) { return { c: c, i: i }; }).filter(function (x) { return !x.c.auto && x.c.name && !DEMO_SKIP.test(x.c.name); }); }
   function demoKey(row) { return 'demo:' + (row || 'new'); }
+  // How often a song was played live, from the setlists (gig labels start with their date).
+  function liveStats(title) {
+    var st = T('Setlists'), seen = {}; if (!st) return { n: 0, last: '' };
+    st.rows.forEach(function (r) { if (norm(val(st, r, 'Track')) === norm(title)) seen[String(val(st, r, 'Gig')).slice(0, 10)] = 1; });
+    var today = new Date().toISOString().slice(0, 10);
+    var ds = Object.keys(seen).filter(function (d) { return /^\d{4}-\d\d-\d\d$/.test(d) && d <= today; }).sort();
+    return { n: ds.length, last: ds[ds.length - 1] || '' };
+  }
+  // Demos: grouped by how far along they are (closest to release first), tap one to open it.
   function demosHtml() {
     var tr = trkT(), rows = tr.rows.filter(function (r) { return !released(r); });
-    var order = (tr.cols[ci(tr, 'Status')] || {}).options || [];
-    rows.sort(function (a, b) { return order.indexOf(val(tr, b, 'Status')) - order.indexOf(val(tr, a, 'Status')) || String(val(tr, a, 'Title')).localeCompare(String(val(tr, b, 'Title'))); });
-    var html = '<div class="s13 muted">' + rows.length + ' demo' + (rows.length === 1 ? '' : 's') + ' · everything here is editable. When a song is out, set its status to Released and it moves to the Discography.</div>';
+    var stages = ((tr.cols[ci(tr, 'Status')] || {}).options || []).filter(function (o) { return !/released/i.test(o); }).slice().reverse();
+    var by = {}; rows.forEach(function (r) { var k = String(val(tr, r, 'Status') || ''); k = stages.indexOf(k) > -1 ? k : ''; (by[k] = by[k] || []).push(r); });
+    var html = '<div class="row"><div class="s13 muted">' + rows.length + ' unreleased song' + (rows.length === 1 ? '' : 's') + '. When one comes out, set it to Released and it moves to the Discography.</div><span class="lnk s13" onclick="newDemo()">+ New demo</span></div>';
     if (MU.newDemo || store.get(demoKey(null))) html += demoCard(null);
-    html += rows.map(demoCard).join('');
-    if (!rows.length && !MU.newDemo) html += '<div class="muted s13">No demos yet. Tap + to add one.</div>';
+    stages.concat(['']).forEach(function (k) {
+      var list = by[k]; if (!list || !list.length) return;
+      list = list.map(function (r) { return { r: r, t: String(val(tr, r, 'Title')), live: liveStats(val(tr, r, 'Title')) }; })
+        .sort(function (a, b) { return (b.live.last || '').localeCompare(a.live.last || '') || a.t.localeCompare(b.t); });
+      html += '<div class="dgroup"><div class="dhead">' + esc(k || 'No status') + '<span>' + list.length + '</span></div><div class="list">' + list.map(function (x) {
+        var r = x.r, artist = String(val(tr, r, 'Artist') || ''), bpm = val(tr, r, 'BPM'), key = val(tr, r, 'Key'), link = val(tr, r, 'Song link');
+        var sub = [artist && !/^palladian$/i.test(artist) ? esc(artist) : '', bpm ? esc(bpm) + ' BPM' : '', key ? esc(key) : '',
+          x.live.n ? 'played live ' + x.live.n + '×, last ' + esc(fmtDate(x.live.last)) : ''].filter(Boolean).join(' · ');
+        return '<div class="item" data-go="trk" data-k="' + esc(x.t) + '"><div class="grow"><div class="title">' + esc(x.t) + '</div>' + (sub ? '<div class="small muted">' + sub + '</div>' : '') + '</div>' +
+          (link ? '<a class="dplay" href="' + esc(link) + '" target="_blank" rel="noopener" onclick="event.stopPropagation()" aria-label="Play">▶</a>' : '') + '<span class="muted">›</span></div>';
+      }).join('') + '</div></div>';
+    });
+    if (!rows.length && !MU.newDemo) html += '<div class="muted s13">No demos yet. Tap + New demo to add one.</div>';
     return html;
   }
   function demoCard(rec) {
@@ -2032,7 +2074,7 @@
   }
   function renderSide() { renderSideInto($('v-side')); }
   // Pop-up mode: computer only, on the Discography (songs table). Click outside or press Esc to close.
-  function isPop() { return desktop && typeof MU !== 'undefined' && MU.tab === 'songs' && !MU.filter; }
+  function isPop() { return desktop && typeof MU !== 'undefined' && (MU.tab === 'songs' || MU.tab === 'demos') && !MU.filter; }
   // While editing, Esc / clicking outside does nothing, so unsaved changes aren't lost (use Cancel or Save).
   function closePop() { if (EI) return; sideStack = []; renderMusic(); navPush(); }
   document.addEventListener('mousedown', function (e) { if (e.target && e.target.id === 'mu-side' && isPop() && sideStack.length) closePop(); });
