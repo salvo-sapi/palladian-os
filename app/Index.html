@@ -75,7 +75,7 @@
   @media (min-width:900px){
     .pair{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:stretch}
     .pair>.card{height:440px;min-height:0;overflow:hidden}
-    .pair.three{grid-template-columns:minmax(0,1.25fr) minmax(0,.8fr) minmax(0,1fr)}
+    .pair.three{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr) minmax(0,.8fr)}
     .pair.three>.card:first-child .ybars{flex:1 1 auto;min-height:0;align-items:stretch}
     .pair.three>.card:first-child .ybar{display:flex;flex-direction:column;justify-content:flex-end}
     .pair.three>.card:first-child .ybar .yb{flex:1 1 auto;height:auto;min-height:56px}
@@ -83,9 +83,9 @@
     .pair .ylist .chips{flex:1 1 auto;min-height:0;overflow-y:auto;flex-direction:column;flex-wrap:nowrap;gap:6px;margin-right:-6px;padding-right:6px}
     .pair .ylist .chips .tag{align-self:stretch;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:0 0 auto;padding:8px 10px}
     .pair>.card:first-child .chips{flex:1 1 auto;min-height:0;overflow-y:auto;align-content:flex-start}
-    .pair>.card:last-child .yrs{flex:1 1 auto;min-height:0;align-items:stretch}
-    .pair>.card:last-child .yr{justify-content:flex-end}
-    .pair>.card:last-child .yr .yb{flex:1 1 auto;height:auto;min-height:60px}
+    .pair>.card:nth-child(2) .yrs{flex:1 1 auto;min-height:0;align-items:stretch}
+    .pair>.card:nth-child(2) .yr{justify-content:flex-end}
+    .pair>.card:nth-child(2) .yr .yb{flex:1 1 auto;height:auto;min-height:60px}
   }
   .ybars{display:grid;grid-template-columns:repeat(12,1fr);gap:4px;align-items:end}
   .ybar{display:flex;flex-direction:column;align-items:center;gap:4px;cursor:pointer;border-radius:8px;padding:4px 0}
@@ -1550,7 +1550,7 @@
 
   /* ---------- gigs by year (same layout as Music › Overview) ---------- */
   var GY = new Date().getFullYear();
-  // Computer: the year's list of gigs/releases moves into its own column between the two charts.
+  // Computer: the year's list of gigs/releases moves into its own column, right of the two charts.
   function splitPairs(root, what) {
     if (!desktop || !root) return;
     root.querySelectorAll('.pair').forEach(function (p) {
@@ -1561,7 +1561,7 @@
       mid.innerHTML = '<div class="row"><h2>' + esc(what) + ' in ' + esc(y) + '</h2><span class="s13 muted">' + (list ? list.children.length : 0) + '</span></div>';
       if (list) mid.appendChild(list); else mid.insertAdjacentHTML('beforeend', '<div class="s13 muted">' + (empty ? empty.textContent : 'Nothing in ' + esc(y) + '.') + '</div>');
       if (empty) empty.remove();
-      p.insertBefore(mid, yc.nextSibling); p.classList.add('three');
+      p.appendChild(mid); p.classList.add('three');
     });
   }
   function shiftGigYear(n) { GY += n; renderGigs(); }
