@@ -49,6 +49,7 @@
   .gdate{width:44px;text-align:center;font-family:Montserrat,sans-serif;flex-shrink:0}
   .gdate .m{font-size:11px;font-weight:700;color:var(--pink)} .gdate .d{font-size:22px;font-weight:600}
   .past .gdate .m{color:var(--muted)}
+  .gdate .y{font-size:10px;color:var(--muted);font-weight:600;margin-top:1px}
   label.f{display:flex;flex-direction:column;gap:6px;min-width:0}
   label.f span{font-size:13px;color:var(--muted)}
   label.cb{display:flex;align-items:center;gap:10px;font-size:15px;min-height:44px}
@@ -616,7 +617,9 @@
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function today() { var d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
   function ym(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); }
-  function shortDate(iso) { if (!iso) return ''; var p = iso.split('-'); return Number(p[2]) + ' ' + MONTHS[Number(p[1]) - 1].slice(0, 3); }
+  // "6 Apr", plus the year when it isn't this year ("6 Apr 2023").
+  function shortDate(iso) { if (!iso) return ''; iso = String(iso); var p = iso.split('-'); if (!p[1]) return iso; return Number(p[2]) + ' ' + MONTHS[Number(p[1]) - 1].slice(0, 3) + (p[0] !== String(new Date().getFullYear()) ? ' ' + p[0] : ''); }
+  function yearTag(iso) { var y = String(iso || '').slice(0, 4); return y && y !== String(new Date().getFullYear()) ? '<div class="y">' + y + '</div>' : ''; }
   function longDate(iso) { if (!iso) return ''; var p = iso.split('-'); var d = new Date(+p[0], +p[1] - 1, +p[2]); return d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }); }
   // ISRC codes: click one to copy it (a cell can hold several, separated by commas — each copies on its own).
   function isrcCopy(v, br) {
@@ -1093,7 +1096,7 @@
       (desktop ? '<div class="mven" onclick="var t=event.target.closest(\'[data-go]\');if(t){event.stopPropagation();openByGo(t.dataset.go,t.dataset.k)}">' + (r.vendor ? nameLink(r.vendor, 'company') : '—') + '</div>' : '') +
       '<div style="min-width:110px"><div class="amt ' + (inc ? 'in' : 'out') + '">' + (inc ? '+' : '-') + eur(total(r)) + '</div><div class="small muted" style="text-align:right">' + dateY(r.date) + '</div></div></div>';
   }
-  function dateY(iso) { return shortDate(iso) + (iso && iso.slice(0, 4) !== today().slice(0, 4) ? ' ' + iso.slice(0, 4) : ''); }
+  function dateY(iso) { return shortDate(iso); }
   function sorted(rows) { return rows.slice().sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : b.row - a.row; }); }
 
   function render() {
@@ -1126,7 +1129,7 @@
   function evRow(e, showDate) {
     var p = e.date.split('-'), gig = e.kind === 'gig';
     var attrs = gig ? ' onclick="' + e.go + '"' : ' data-go="rel" data-k="' + esc(e.key) + '"';
-    return '<div class="item"' + attrs + '><div class="gdate"><div class="m" style="color:' + (gig ? 'var(--pink)' : 'var(--blue)') + '">' + MONTHS[+p[1] - 1].slice(0, 3).toUpperCase() + '</div><div class="d" style="font-size:19px">' + (+p[2]) + '</div></div>' + artHtml(e.art, 'ev', null, null, gig ? MIC : '') +
+    return '<div class="item"' + attrs + '><div class="gdate"><div class="m" style="color:' + (gig ? 'var(--pink)' : 'var(--blue)') + '">' + MONTHS[+p[1] - 1].slice(0, 3).toUpperCase() + '</div><div class="d" style="font-size:19px">' + (+p[2]) + '</div>' + yearTag(e.date) + '</div>' + artHtml(e.art, 'ev', null, null, gig ? MIC : '') +
       '<div class="grow"><div class="title">' + esc(e.title) + '</div><div class="small muted">' + (gig ? 'Gig' : 'Release') + (e.sub ? ' · ' + esc(e.sub) : '') + (showDate ? ' · ' + esc(daysAway(e.date)) : '') + '</div></div><span class="muted">›</span></div>';
   }
   function daysAway(iso) {
@@ -1784,7 +1787,7 @@
   function gigCard(g, r, past) {
     var d = val(g, r, 'Date'), p = d ? d.split('-') : ['', '', ''];
     var fee = val(g, r, 'Fee (€)');
-    return '<div class="gcard' + (past ? ' past' : '') + '" onclick="openGig(' + r.row + ')"><div class="gdate"><div class="m">' + (d ? MONTHS[+p[1] - 1].slice(0, 3).toUpperCase() : '—') + '</div><div class="d">' + (d ? +p[2] : '') + '</div></div>' + artHtml(gigFlyer(g, r), 'gfly', null, null, MIC) +
+    return '<div class="gcard' + (past ? ' past' : '') + '" onclick="openGig(' + r.row + ')"><div class="gdate"><div class="m">' + (d ? MONTHS[+p[1] - 1].slice(0, 3).toUpperCase() : '—') + '</div><div class="d">' + (d ? +p[2] : '') + '</div>' + yearTag(d) + '</div>' + artHtml(gigFlyer(g, r), 'gfly', null, null, MIC) +
       '<div class="grow"><div class="title" style="font-weight:600">' + esc(val(g, r, 'Gig name') || val(g, r, 'Venue') || 'Untitled gig') + '</div><div class="small muted">' + esc([val(g, r, 'Venue'), gigPlace(g, r)].filter(Boolean).join(' · ')) + '</div></div>' +
       '<div class="stack" style="gap:6px;align-items:flex-end">' + statusTag(val(g, r, 'Status')) + '<span class="s13" style="font-weight:600">' + (fee !== '' ? eur(fee) : '') + '</span></div></div>';
   }
@@ -1943,7 +1946,7 @@
         } else title = vs[0] || val(g, first, 'Gig name') || 'Gig';
         var multi = vs.length > 1;
         var pop = '<div class="gpop"><b>' + esc(title) + '</b><div class="small muted">' + esc(gigPlace(g, first)) + ' · ' + n + ' gig' + (n === 1 ? '' : 's') + '</div>' +
-          p.rows.map(function (r) { return '<a href="#" onclick="openGig(' + r.row + ');return false">' + esc(shortDate(String(val(g, r, 'Date')))) + ' ' + String(val(g, r, 'Date')).slice(0, 4) + ' · ' + esc(val(g, r, 'Gig name') || '') + (multi && val(g, r, 'Venue') ? ' <span class="muted">(' + esc(val(g, r, 'Venue')) + ')</span>' : '') + '</a>'; }).join('') + '</div>';
+          p.rows.map(function (r) { return '<a href="#" onclick="openGig(' + r.row + ');return false">' + esc(shortDate(String(val(g, r, 'Date')))) + ' · ' + esc(val(g, r, 'Gig name') || '') + (multi && val(g, r, 'Venue') ? ' <span class="muted">(' + esc(val(g, r, 'Venue')) + ')</span>' : '') + '</a>'; }).join('') + '</div>';
         L.circleMarker([p.lat, p.lng], { radius: 6 + Math.sqrt(n) * 3, color: '#F4A7C4', weight: 1.5, fillColor: '#F4A7C4', fillOpacity: .45, gigs: n }).addTo(layer).bindPopup(pop);
         pts.push([p.lat, p.lng]);
       });
