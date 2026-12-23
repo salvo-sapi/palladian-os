@@ -215,6 +215,7 @@ function addEntry(e) {
     const mm = headers_(money);
     const row = firstEmptyRow_(money, col_(mm, 'Date'));
     if (row > money.getMaxRows()) money.insertRowsAfter(money.getMaxRows(), 100);
+    vendorCompany_(e);
     writeRow_(money, mm, row, e);
     SpreadsheetApp.flush();
     return true;
@@ -225,10 +226,21 @@ function updateEntry(row, orig, e) {
   return withLock_(function () {
     const money = sheet_('Money');
     const mm = headers_(money);
+    if (!orig || typeof orig !== 'object' || orig.vendor === undefined || String(orig.vendor).trim() !== String(e.vendor || '').trim()) vendorCompany_(e);
     writeRow_(money, mm, checkRow_(money, mm, row, orig), e);
     SpreadsheetApp.flush();
     return true;
   });
+}
+
+// A new vendor / payer becomes a company, unless it's already a company (or one of its other names), a person or an artist.
+function vendorCompany_(e) {
+  const n = String(e && e.vendor || '').trim(); if (!n || e.type === 'Settle-up') return;
+  const has = function (tab, cols) { const sh = sheet_(tab); if (!sh || sh.getLastRow() < 2) return false; const h = headers_(sh);
+    return sh.getRange(2, 1, sh.getLastRow() - 1, sh.getLastColumn()).getValues().some(function (r) {
+      return cols.some(function (c) { return h[c] !== undefined && String(r[h[c]] || '').split(c === 'Also known as' ? ',' : '\u0000').some(function (x) { return x.trim().toLowerCase() === n.toLowerCase(); }); }); }); };
+  if (has('Companies', ['Company', 'Also known as']) || has('Contacts', ['Name']) || has('Artists', ['Artist'])) return;
+  addNames_([{ tab: 'Companies', name: n, note: 'Added from Finances' }]);
 }
 
 function deleteEntry(row, orig) {
@@ -257,9 +269,9 @@ function addSettle(s) {
 
 /* ---------- generic tabs: Gigs, Tracks, Releases, Splits, Contacts ---------- */
 
-const TABLES = ['Gigs', 'Tracks', 'Releases', 'Tracklists', 'Splits', 'Credits', 'Setlists', 'Artists', 'Labels', 'Contacts', 'Projects'];
+const TABLES = ['Gigs', 'Tracks', 'Releases', 'Tracklists', 'Splits', 'Credits', 'Setlists', 'Artists', 'Companies', 'Roles', 'Contacts', 'Projects'];
 // The column that names each row: renaming it carries the new name everywhere it's used.
-const KEY_COL = { Artists: 'Artist', Labels: 'Label', Contacts: 'Name', Projects: 'Project' };
+const KEY_COL = { Artists: 'Artist', Companies: 'Company', Contacts: 'Name', Projects: 'Project' };
 
 function cell_(v) {
   if (v instanceof Date) return iso_(v);
@@ -418,20 +430,32 @@ function recordNames_(name, values) {
     // a partner already known as an artist or label stays there; anyone else goes to Contacts
     const n = String(values.Partner).trim(), known = function (tab, col) { try { const sh = sheet_(tab), h = headers_(sh)[col], last = sh.getLastRow();
       return h !== undefined && last > 1 && sh.getRange(2, h + 1, last - 1, 1).getValues().some(function (r) { return String(r[0]).trim().toLowerCase() === n.toLowerCase(); }); } catch (e) { return false; } };
-    if (n && !known('Artists', 'Artist') && !known('Labels', 'Label')) add.push({ tab: 'Contacts', name: n, role: '', note: 'Added from the project ' + (values.Project || '') });
+    if (n && !known('Artists', 'Artist') && !known('Companies', 'Company') && !known('Contacts', 'Name')) add.push({ tab: 'Companies', name: n, type: values.Type === 'Brand deal' ? 'Brand' : '', note: 'Added from the project ' + (values.Project || '') });
   }
   if (add.length) addNames_(add);
 }
 
 function addGigContacts_(values) {
   const gig = [values['Gig name'], values.Venue].filter(Boolean).join(' · ');
-  addNames_([['Promoter', 'Promoter'], ['Venue contact', 'Venue manager']].filter(function (x) { return values[x[0]]; }).map(function (x) {
-    return { tab: 'Contacts', name: values[x[0]], role: x[1], note: 'Added from the gig ' + gig };
-  }));
+  const add = [];
+  if (values.Promoter) add.push({ tab: 'Companies', name: values.Promoter, type: 'Promoter', note: 'Added from the gig ' + gig });
+  if (values['Promoter contact']) add.push({ tab: 'Contacts', name: values['Promoter contact'], role: 'Promoter', note: 'Added from the gig ' + gig });
+  if (values['Venue contact']) add.push({ tab: 'Contacts', name: values['Venue contact'], role: 'Venue manager', note: 'Added from the gig ' + gig });
+  addNames_(add);
+  if (values['Promoter contact'] && values.Promoter) addRole_(values['Promoter contact'], 'Promoter', values.Promoter);
   // Artists in "With" get their own artist page: new names go to the Artists tab.
   if (values.With) addNames_(String(values.With).split(/\s*,\s*|\s+&\s+/).filter(String).map(function (n) {
     return { tab: 'Artists', name: n, role: 'Played with', note: '' };
   }));
+}
+
+// One line in Roles (person · role · at), unless it's already there.
+function addRole_(person, role, at) {
+  const sh = sheet_('Roles'); if (!sh) return;
+  const h = headers_(sh), last = sh.getLastRow(), k = function (x) { return String(x || '').trim().toLowerCase(); };
+  if (last > 1 && sh.getRange(2, 1, last - 1, sh.getLastColumn()).getValues().some(function (r) { return k(r[h.Person]) === k(person) && k(r[h.Role]) === k(role) && k(r[h.At]) === k(at); })) return;
+  const t = table_('Roles'), row = firstEmptyRow_(sh, h.Person);
+  writeRecord_(sh, t.cols, row, { Person: person, Role: role, At: at });
 }
 
 // Two values from the Sheet / the app are the same (numbers within rounding, empty = empty, text trimmed).
@@ -531,15 +555,21 @@ function renameEverywhere_(name, oldT, newT) {
     swapIn('Tracks', 'Artist', oldT, newT); swapIn('Tracks', 'Remix by', oldT, newT); swapIn('Releases', 'Artist', oldT, newT);
     swap('Splits', 'Rights holder', oldT, newT);
     swap('Credits', 'Name', oldT, newT);
-  } else if (name === 'Labels') {
+    swapIn('Gigs', 'With', oldT, newT); swap('Projects', 'Partner', oldT, newT);
+    swap('Roles', 'At', oldT, newT); swap('Money', 'Vendor / payer', oldT, newT);
+  } else if (name === 'Companies') {
     swapIn('Releases', 'Label', oldT, newT);
     swap('Splits', 'Rights holder', oldT, newT);
+    swap('Gigs', 'Promoter', oldT, newT); swap('Projects', 'Partner', oldT, newT);
+    swap('Roles', 'At', oldT, newT); swap('Money', 'Vendor / payer', oldT, newT);
   } else if (name === 'Contacts') {
-    // A person renamed in Contacts keeps their splits, credits, band membership and label contact.
+    // A person renamed in Contacts keeps their splits, credits, roles, gigs and payments.
     swap('Splits', 'Rights holder', oldT, newT);
     swap('Credits', 'Name', oldT, newT);
     swapIn('Artists', 'Members (real names)', oldT, newT);
-    swap('Labels', 'Contact', oldT, newT);
+    swap('Roles', 'Person', oldT, newT);
+    swap('Gigs', 'Promoter contact', oldT, newT); swap('Gigs', 'Venue contact', oldT, newT);
+    swap('Money', 'Vendor / payer', oldT, newT);
   }
 }
 
@@ -548,14 +578,18 @@ function renameEverywhere_(name, oldT, newT) {
 // list: [{tab: 'Contacts'|'Labels'|'Artists', name, role, note}]
 function addNames_(list) {
   if (!list || !list.length) return;
-  const keyOf = { Contacts: 'Name', Labels: 'Label', Artists: 'Artist' };
+  const keyOf = { Contacts: 'Name', Companies: 'Company', Artists: 'Artist' };
   const known = {}; // each tab's names are read once per save, not once per name
   const namesOf = function (tabName) {
-    if (!known[tabName]) { const sh0 = sheet_(tabName), h = headers_(sh0), k = h[keyOf[tabName]], last = sh0.getLastRow(); known[tabName] = {};
-      if (k !== undefined && last > 1) sh0.getRange(2, k + 1, last - 1, 1).getValues().forEach(function (r) { known[tabName][String(r[0]).trim().toLowerCase()] = 1; }); }
+    if (!known[tabName]) { const sh0 = sheet_(tabName), h = headers_(sh0), k = h[keyOf[tabName]], a = h['Also known as'], last = sh0.getLastRow(); known[tabName] = {};
+      if (k !== undefined && last > 1) sh0.getRange(2, 1, last - 1, sh0.getLastColumn()).getValues().forEach(function (r) {
+        known[tabName][String(r[k]).trim().toLowerCase()] = 1;
+        if (a !== undefined) String(r[a] || '').split(',').forEach(function (x) { if (x.trim()) known[tabName][x.trim().toLowerCase()] = 1; });
+      }); }
     return known[tabName];
   };
   list.forEach(function (p) {
+    if (p.tab === 'Labels') { p = { tab: 'Companies', name: p.name, type: 'Label', note: p.note }; }
     const tabName = keyOf[p.tab] ? p.tab : 'Contacts', key = keyOf[tabName];
     const n = String(p.name || '').trim(); if (!n) return;
     if (namesOf(tabName)[n.toLowerCase()]) return;
@@ -567,6 +601,7 @@ function addNames_(list) {
     const v = {}; v[key] = n;
     if (tabName === 'Contacts') v.Role = p.role || '';
     if (tabName === 'Artists') v.Role = p.role || '';
+    if (tabName === 'Companies' && p.type) v.Type = p.type;
     v.Notes = p.note || '';
     writeRecord_(sh, t.cols, row, v);
     SpreadsheetApp.flush();

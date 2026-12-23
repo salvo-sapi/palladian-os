@@ -441,7 +441,7 @@
       <div class="stack hidden" style="gap:8px" id="n-subwrap"><span class="s13 muted">Subcategory</span><div class="chips" id="n-subs"></div></div>
       <div class="two">
         <label class="f"><span>Date</span><input class="inp" type="date" id="n-date" required></label>
-        <label class="f ns"><span id="n-vl">Vendor</span><input class="inp" id="n-vendor" placeholder="e.g. Facebook"></label>
+        <label class="f ns"><span id="n-vl">Vendor</span><input class="inp" id="n-vendor" placeholder="e.g. Facebook" list="dl-vendor" autocomplete="off"><datalist id="dl-vendor"></datalist></label>
       </div>
       <label class="f"><span>Description</span><input class="inp" id="n-desc" placeholder="e.g. FB Ads for Portico"></label>
       <label class="f ns"><span>Related to (optional)</span><select class="inp" id="n-rel"></select></label>
@@ -467,6 +467,10 @@
     </div>
   </section>
 
+  <!-- COMPANY and PERSON pages -->
+  <section id="v-company" class="stack hidden"></section>
+  <section id="v-person" class="stack hidden"></section>
+
   <!-- PROJECTS (from Home) -->
   <section id="v-projects" class="stack hidden"></section>
   <section id="v-proj" class="stack hidden"></section>
@@ -474,6 +478,7 @@
   <!-- CONTACTS (from Home) -->
   <section id="v-contacts" class="stack hidden">
     <div class="row" style="justify-content:flex-start"><button type="button" class="iconbtn" onclick="goBack()" aria-label="Back">‹</button><h1 class="grow">Contacts</h1><button class="iconbtn plus" onclick="newRecord('Contacts')" aria-label="New contact">+</button></div>
+    <div class="seg" id="c-seg"><button class="on" data-t="people" onclick="CTAB='people';renderContacts()">People</button><button data-t="companies" onclick="CTAB='companies';renderContacts()">Companies</button></div>
     <label class="search"><span>⌕</span><input type="search" id="c-q" placeholder="Search names, roles, companies, cities" autocomplete="off" oninput="renderContacts()"></label>
     <div id="g-contacts" class="list"></div>
   </section>
@@ -568,6 +573,7 @@
   <button onclick="addGo('project')"><span class="i">◆</span>Project</button>
   <button onclick="addGo('release')"><span class="i">◎</span>Release</button>
   <button onclick="addGo('demo')"><span class="i">♪</span>Song / demo</button>
+  <button onclick="addGo('company')"><span class="i">▣</span>Company</button>
   <button onclick="addGo('artist')"><span class="i">☺</span>Artist</button>
   <button onclick="addGo('contact')"><span class="i">✆</span>Contact</button>
   <button onclick="addGo('label')"><span class="i">▤</span>Label</button>
@@ -585,7 +591,7 @@
   var currentGigRow = null, gigMoneyOpen = false;
   var MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
   var desktop = window.matchMedia('(min-width:900px)').matches;
-  var SINGULAR = { Gigs: 'gig', Tracks: 'song', Releases: 'release', Splits: 'split', Contacts: 'contact', Tracklists: 'tracklist entry', Artists: 'artist', Credits: 'credit', Labels: 'label', Projects: 'project' };
+  var SINGULAR = { Gigs: 'gig', Tracks: 'song', Releases: 'release', Splits: 'split', Contacts: 'contact', Tracklists: 'tracklist entry', Artists: 'artist', Credits: 'credit', Labels: 'label', Projects: 'project', Companies: 'company', Roles: 'role' };
 
   /* ---------- small helpers ---------- */
   // Amounts always with 2 decimals; charts use whole euros with no separators.
@@ -747,6 +753,7 @@
       .withFailureHandler(function (e) { end(); fail('Couldn\'t read the Sheet: ' + e.message); }).api('getData', []);
   }
   function applyData(d, after) {
+      var dlv0 = $('dl-vendor'); if (dlv0) dlv0.innerHTML = '';
       if (!d) { fail('The Sheet sent back no data. Reload the page.'); return; }
       var first = !D;
       D = d; document.getElementById('loading').classList.add('hidden'); render(); if (first) NAV.replace = true;
@@ -761,14 +768,15 @@
 
   /* ---------- name checks on gigs, releases and songs ---------- */
   // Same idea as splits and credits: a name that looks like a typo of a known one must be fixed or confirmed as new.
-  var CHK = { Gigs: { 'With': 'artist', 'Promoter': 'contact', 'Venue contact': 'contact' }, Releases: { 'Artist': 'artist', 'Label': 'label' }, Tracks: { 'Artist': 'artist', 'Remix by': 'artist' }, Projects: { 'Partner': 'partner' } };
+  var CHK = { Gigs: { 'With': 'artist', 'Promoter': 'company', 'Promoter contact': 'contact', 'Venue contact': 'contact' }, Roles: { 'Person': 'contact', 'At': 'partner' }, Releases: { 'Artist': 'artist', 'Label': 'label' }, Tracks: { 'Artist': 'artist', 'Remix by': 'artist' }, Projects: { 'Partner': 'partner' } };
   var CHK_NEW = {}; // names confirmed as new this session: kind|name
-  var CHK_TAB = { artist: 'Artists', contact: 'Contacts', label: 'Labels', partner: 'the Sheet' };
+  var CHK_TAB = { artist: 'Artists', contact: 'Contacts', label: 'Companies', partner: 'the Sheet', company: 'Companies' };
   function chkPool(kind) {
     if (kind === 'artist') return colVals('Artists', 'Artist').concat(['PALLADIAN']);
     if (kind === 'contact') return colVals('Contacts', 'Name');
-    if (kind === 'partner') return uniq(colVals('Contacts', 'Name').concat(colVals('Artists', 'Artist'), colVals('Labels', 'Label')));
-    return uniq(colVals('Labels', 'Label').concat(relT() ? colVals('Releases', 'Label') : []));
+    if (kind === 'partner') return uniq(colVals('Contacts', 'Name').concat(colVals('Artists', 'Artist'), companyNames()));
+    if (kind === 'company') return companyNames();
+    return uniq(companiesOf(/label/i).concat(companyAliases(/label/i), relT() ? colVals('Releases', 'Label') : []));
   }
   function chkNames(kind, v) { return kind === 'artist' ? people(v) : [String(v == null ? '' : v).trim()].filter(Boolean); }
   // Problems in one field: [{ name, sug }] (sug = likely typo of) and new names [{ name }]. Names already there before aren't checked.
@@ -857,7 +865,7 @@
   }
 
   /* ---------- navigation ---------- */
-  var VIEWS = ['home', 'money', 'new', 'gigs', 'gig', 'music', 'side', 'rec', 'balance', 'todo', 'entry', 'contacts', 'projects', 'proj'];
+  var VIEWS = ['home', 'money', 'new', 'gigs', 'gig', 'music', 'side', 'rec', 'balance', 'todo', 'entry', 'contacts', 'projects', 'proj', 'company', 'person'];
   function show(v) {
     var leaving = view;
     if (D && v !== leaving) {
@@ -870,15 +878,16 @@
     VIEWS.forEach(function (x) { document.getElementById('v-' + x).classList.toggle('hidden', x !== v); });
     if (desktop && v === 'money') { document.getElementById('v-new').classList.toggle('hidden', MS !== 'form'); }
     if (v !== 'money' && v !== 'new' && v !== 'entry') MS = null;
-    var navKey = v === 'balance' ? 'money' : v === 'entry' ? 'money' : v === 'todo' || v === 'contacts' || v === 'projects' || v === 'proj' ? 'home' : v === 'gig' ? 'gigs' : v === 'side' ? 'music' : v === 'rec' ? (recBack === 'side' ? 'music' : recBack) : v === 'new' ? 'money' : v;
+    var navKey = v === 'balance' ? 'money' : v === 'entry' ? 'money' : v === 'company' || v === 'person' ? (window.LASTNAV || 'home') : v === 'todo' || v === 'contacts' || v === 'projects' || v === 'proj' ? 'home' : v === 'gig' ? 'gigs' : v === 'side' ? 'music' : v === 'rec' ? (recBack === 'side' ? 'music' : recBack) : v === 'new' ? 'money' : v;
     if (navKey === 'music' && typeof MU !== 'undefined' && ((MU.tab === 'artists' && !MU.filter) || (MU.filter && MU.filter.type === 'artist'))) navKey = 'artists';
+    if (v !== 'company' && v !== 'person') window.LASTNAV = navKey;
     document.querySelectorAll('nav.tab button[data-v]').forEach(function (b) { b.classList.toggle('on', b.dataset.v === navKey); });
     if (navKey !== 'music' && typeof MU !== 'undefined') MU.navClosed = false;
     syncSubnavs(navKey);
     if (typeof markSubnav === 'function') markSubnav();
     var page = document.getElementById('v-' + v);
     if (page && leaving !== v) { page.classList.remove('fade'); void page.offsetWidth; page.classList.add('fade'); }
-    if (D) { if (v === 'gig') renderGig(); else if (v === 'music') renderMusic(); else if (v === 'side') renderSide(); else if (v === 'todo') renderTodo(); else if (v === 'contacts') renderContacts(); else if (v === 'projects') renderProjects(); else if (v === 'proj') renderProj(); else if (v === 'entry') renderEntry(); else if (v === 'gigs') renderGigs(); else if (v === 'money') renderMoney(); animIn(page); }
+    if (D) { if (v === 'gig') renderGig(); else if (v === 'music') renderMusic(); else if (v === 'side') renderSide(); else if (v === 'todo') renderTodo(); else if (v === 'contacts') renderContacts(); else if (v === 'projects') renderProjects(); else if (v === 'proj') renderProj(); else if (v === 'company') renderCompany(); else if (v === 'person') renderPerson(); else if (v === 'entry') renderEntry(); else if (v === 'gigs') renderGigs(); else if (v === 'money') renderMoney(); animIn(page); }
     window.scrollTo(0, 0);
     navPush();
   }
@@ -966,8 +975,9 @@
     if (k === 'demo') return newDemo();
     if (k === 'artist') return addRec('Artists');
     if (k === 'contact') return newRecord('Contacts');
-    if (k === 'label') return addRec('Labels');
+    if (k === 'label') return addRec('Companies', { Type: 'Label' });
     if (k === 'project') return newRecord('Projects');
+    if (k === 'company') return newRecord('Companies');
   }
   function openNew(related) {
     resetForm();
@@ -993,7 +1003,7 @@
   var NAV = { replace: false, restoring: false, waiting: false, last: '' };
   var GH = (window.google && google.script && google.script.history) ? google.script.history : null;
   function navState() {
-    return { v: view, tab: MU.tab, filter: MU.filter, prevTab: MU.prevTab, side: sideStack.slice(), gig: currentGigRow, proj: currentProjRow,
+    return { v: view, tab: MU.tab, filter: MU.filter, prevTab: MU.prevTab, side: sideStack.slice(), gig: currentGigRow, proj: currentProjRow, co: CUR_CO, pe: CUR_PE,
              rec: (view === 'rec' && R) ? { table: R.table, row: R.row, back: recBack } : null, back: prevView, todo: TD, ms: MS, mf: filter, gf: gigFilter };
   }
   function navPush() {
@@ -1024,7 +1034,7 @@
     NAV.restoring = true;
     try {
       MU.tab = st.tab || 'overview'; MU.filter = st.filter || null; MU.prevTab = st.prevTab || 'disco';
-      sideStack = st.side || []; currentGigRow = st.gig; currentProjRow = st.proj; TD = st.todo || TD; EI = null; MS = st.ms === undefined ? MS : st.ms; if (st.mf) { filter = st.mf; setSeg('m-filter', 'f', filter); } if (st.gf) { gigFilter = st.gf; setSeg('g-filter', 'f', gigFilter); } prevView = st.back || prevView;
+      sideStack = st.side || []; currentGigRow = st.gig; currentProjRow = st.proj; CUR_CO = st.co || CUR_CO; CUR_PE = st.pe || CUR_PE; TD = st.todo || TD; EI = null; MS = st.ms === undefined ? MS : st.ms; if (st.mf) { filter = st.mf; setSeg('m-filter', 'f', filter); } if (st.gf) { gigFilter = st.gf; setSeg('g-filter', 'f', gigFilter); } prevView = st.back || prevView;
       if (st.v === 'rec' && st.rec) {
         var t = T(st.rec.table), rec = t && st.rec.row ? t.rows.filter(function (r) { return r.row === st.rec.row; })[0] : null;
         if (st.rec.row && !rec) show(st.rec.back || 'home'); else openRecordForm(st.rec.table, rec, st.rec.back);
@@ -1062,7 +1072,7 @@
     var parts = [desktop ? '' : r.vendor, r.cat + (r.sub ? ' · ' + r.sub : ''), r.related.replace(/^(Gig|Track|Release|Project): /, ''), who].filter(Boolean);
     return '<div class="item' + (MS && MS.row === r.row && desktop ? ' sel' : '') + '" onclick="openEntry(' + r.row + ')"><div class="dot" style="background:' + (inc ? 'var(--pinkT)' : 'var(--blueT)') + ';color:' + (inc ? 'var(--pink)' : 'var(--blue)') + '">' + (inc ? '↓' : '↑') + '</div>' +
       '<div class="grow"><div class="title">' + esc(r.desc || r.cat) + '</div><div class="small muted">' + esc(parts.join(' · ')) + '</div></div>' +
-      (desktop ? '<div class="mven">' + esc(r.vendor || '—') + '</div>' : '') +
+      (desktop ? '<div class="mven" onclick="var t=event.target.closest(\'[data-go]\');if(t){event.stopPropagation();openByGo(t.dataset.go,t.dataset.k)}">' + (r.vendor ? nameLink(r.vendor, 'company') : '—') + '</div>' : '') +
       '<div style="min-width:110px"><div class="amt ' + (inc ? 'in' : 'out') + '">' + (inc ? '+' : '-') + eur(total(r)) + '</div><div class="small muted" style="text-align:right">' + dateY(r.date) + '</div></div></div>';
   }
   function dateY(iso) { return shortDate(iso) + (iso && iso.slice(0, 4) !== today().slice(0, 4) ? ' ' + iso.slice(0, 4) : ''); }
@@ -1463,14 +1473,128 @@
     if (!rows.length) return '';
     return '<div class="row" style="margin-top:8px"><h2>Projects</h2><span class="s13 muted" style="margin-right:auto;margin-left:10px">' + rows.length + '</span></div><div class="list">' + rows.map(function (r) { return projItem(p, r); }).join('') + '</div>';
   }
+
+  /* ---------- people, artists and companies ---------- */
+  // Companies: one row each; "Also known as" lists other spellings (as typed in Finances, gigs…), so every one of them links here.
+  var CUR_CO = '', CUR_PE = '', CTAB = 'people';
+  function coT() { return T('Companies'); }
+  function akaList(c, r) { return String(val(c, r, 'Also known as') || '').split(',').map(function (x) { return x.trim(); }).filter(Boolean); }
+  function companyRec(name) {
+    var c = coT(), k = norm(name); if (!c || !k) return null;
+    return c.rows.filter(function (r) { return norm(val(c, r, 'Company')) === k; })[0] ||
+      c.rows.filter(function (r) { return akaList(c, r).some(function (a) { return norm(a) === k; }); })[0] || null;
+  }
+  function companyNames() { var c = coT(); return c ? c.rows.map(function (r) { return String(val(c, r, 'Company')).trim(); }).filter(Boolean) : []; }
+  function companiesOf(re) { var c = coT(); return c ? c.rows.filter(function (r) { return re.test(String(val(c, r, 'Type') || '')); }).map(function (r) { return String(val(c, r, 'Company')).trim(); }).filter(Boolean) : []; }
+  function companyAliases(re) { var c = coT(), out = []; if (c) c.rows.forEach(function (r) { if (!re || re.test(String(val(c, r, 'Type') || ''))) out = out.concat(akaList(c, r)); }); return out; }
+  function personNames() { var c = T('Contacts'); return c ? c.rows.map(function (r) { return String(val(c, r, 'Name')).trim(); }).filter(function (n) { return n && !companyRec(n); }) : []; }
+  function sameCo(name, rec) { var c = coT(); if (!rec) return false; var k = norm(name); return norm(val(c, rec, 'Company')) === k || akaList(c, rec).some(function (a) { return norm(a) === k; }); }
+  // A name as a link to whatever it is. prefer decides when a name is both (Frameworks is an artist and a label).
+  function nameKind(n, prefer) {
+    var a = !!artistRec(n), co = !!companyRec(n), pe = !!contactByName(n) && !co;
+    if (prefer === 'company' && co) return 'company'; if (prefer === 'person' && pe) return 'person'; if (prefer === 'artist' && a) return 'artist';
+    return a ? 'artist' : co ? 'company' : pe ? 'person' : '';
+  }
+  function nameLink(n, prefer) {
+    n = String(n || '').trim(); if (!n) return '';
+    var k = nameKind(n, prefer), shown = k === 'company' ? String(val(coT(), companyRec(n), 'Company')) : n;
+    return k ? '<span class="lnk" data-go="' + k + '" data-k="' + esc(shown) + '">' + esc(shown) + '</span>' : esc(n);
+  }
+  function entityRow(n, label) {
+    var k = nameKind(n, label === 'Promoter' ? 'company' : 'person'), ini = String(n).trim().charAt(0).toUpperCase() || '?';
+    var c = T('Contacts'), pr = k === 'person' ? contactByName(n) : null, phone = pr ? val(c, pr, 'Phone') : '', mail = pr ? val(c, pr, 'Email') : '';
+    if (k === 'company') { var cr = companyRec(n); mail = val(coT(), cr, 'Email'); n = val(coT(), cr, 'Company'); }
+    var btns = (phone ? '<a class="mini" href="tel:' + esc(String(phone).replace(/\s/g, '')) + '" aria-label="Call" onclick="event.stopPropagation()">✆</a>' : '') +
+      (mail ? '<a class="mini" href="mailto:' + esc(mail) + '" aria-label="Email" onclick="event.stopPropagation()">✉</a>' : '');
+    return '<div class="item"' + (k ? ' data-go="' + k + '" data-k="' + esc(n) + '"' : '') + '><div class="av" style="background:' + (k === 'company' ? 'var(--blueT);color:var(--blue)' : 'var(--pinkT);color:var(--pink)') + '">' + esc(ini) + '</div>' +
+      '<div class="grow"><div class="title">' + esc(n) + '</div><div class="small muted">' + esc(label) + (k === 'company' ? ' · company' : '') + '</div></div><div class="row" style="gap:8px">' + btns + '</div></div>';
+  }
+  function rolesWhere(col, name) { var r = T('Roles'); if (!r) return []; return r.rows.filter(function (x) { return norm(val(r, x, col)) === norm(name); }); }
+  function moneyOf(match) { return sorted(D.rows.filter(function (x) { return x.vendor && match(x.vendor); })); }
+  function moneyCard(list, title) {
+    var inc = list.filter(function (x) { return x.type === 'Income'; }).reduce(function (s, x) { return s + total(x); }, 0);
+    var out = list.filter(function (x) { return x.type === 'Expense'; }).reduce(function (s, x) { return s + total(x); }, 0);
+    if (!list.length) return '';
+    return '<div class="card stack" style="gap:4px"><div class="hhead"><h2>' + (title || 'Money') + '</h2><span class="s13 muted">' + list.length + ' entr' + (list.length === 1 ? 'y' : 'ies') + '</span></div>' +
+      '<div class="kpis" style="grid-template-columns:repeat(2,minmax(0,1fr));margin:4px 0 6px"><div class="kpi"><div class="small muted">Received</div><div class="num in">' + eur(inc) + '</div></div><div class="kpi"><div class="small muted">Paid</div><div class="num out">' + (out ? '-' : '') + eur(out) + '</div></div></div>' +
+      '<div class="list">' + list.slice(0, 50).map(itemHtml).join('') + '</div>' + (list.length > 50 ? '<div class="s13 muted">Showing the latest 50.</div>' : '') + '</div>';
+  }
+  function sect(title, n, body) { return body ? '<div class="card stack" style="gap:4px"><div class="hhead"><h2>' + title + '</h2>' + (n != null ? '<span class="s13 muted">' + n + '</span>' : '') + '</div>' + body + '</div>' : ''; }
+  function detailRows(pairs) { return pairs.filter(function (p) { return p[1] !== '' && p[1] != null; }).map(function (p) { return '<div class="kv"><span>' + p[0] + '</span><span style="color:var(--text);text-align:right">' + p[1] + '</span></div>'; }).join(''); }
+  function webLink(u) { u = String(u || '').trim(); if (!u) return ''; var h = /^https?:/.test(u) ? u : 'https://' + u; return '<a href="' + esc(h) + '" target="_blank" rel="noopener">' + esc(u.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '')) + ' ↗</a>'; }
+
+  function openByGo(go, k) { if (go === 'company' || go === 'label') openCompany(k); else if (go === 'person') openPerson(k); else if (go === 'artist') { if (!MU.filter) MU.prevTab = MU.tab === 'overview' ? 'disco' : MU.tab; MU.filter = { type: 'artist', name: k }; show('music'); window.scrollTo(0, 0); } }
+  function openCompany(name) { CUR_CO = name; show('company'); window.scrollTo(0, 0); }
+  function renderCompany() {
+    var el = $('v-company'), c = coT(), r = companyRec(CUR_CO), name = r ? String(val(c, r, 'Company')) : CUR_CO;
+    var match = function (n) { return r ? sameCo(n, r) : norm(n) === norm(name); };
+    var head = '<div class="row" style="justify-content:flex-start"><button class="iconbtn" onclick="goBack()" aria-label="Back">‹</button><div class="grow"><div class="eyebrow">' +
+      esc(r && val(c, r, 'Type') ? String(val(c, r, 'Type')).toUpperCase() : 'COMPANY') + '</div><h1 style="margin:0">' + esc(name) + '</h1></div>' +
+      (r ? '<a href="#" class="elink" onclick="editRecord(\'Companies\',' + r.row + ',\'company\');return false">Edit</a>' : (c ? '<a href="#" class="elink" data-n="' + esc(name) + '" onclick="addRec(\'Companies\',{Company:this.dataset.n});return false">+ Add to Companies</a>' : '')) + '</div>';
+    var det = r ? detailRows([
+      ['Legal name', esc(val(c, r, 'Legal name'))], ['Also known as', esc(akaList(c, r).join(', '))], ['VAT / ID', esc(val(c, r, 'VAT / company ID'))],
+      ['Billing address', esc(val(c, r, 'Billing address'))], ['Based in', esc([val(c, r, 'City'), val(c, r, 'Country')].filter(Boolean).join(', '))],
+      ['Email', val(c, r, 'Email') ? '<a href="mailto:' + esc(val(c, r, 'Email')) + '">' + esc(val(c, r, 'Email')) + '</a>' : ''], ['Website', webLink(val(c, r, 'Website'))],
+      ['IPI', esc([val(c, r, 'IPI'), val(c, r, 'Collecting society')].filter(Boolean).join(' · '))], ['Notes', esc(val(c, r, 'Notes'))]]) : '';
+    var R = T('Roles'), team = rolesWhere('At', name).map(function (x) { return entityRow(val(R, x, 'Person'), [val(R, x, 'Role'), val(R, x, 'To') ? 'until ' + shortDate(String(val(R, x, 'To'))) : ''].filter(Boolean).join(' · ')); }).join('');
+    var rt = relT(), rels = rt ? sortedReleases(rt.rows.filter(function (x) { return match(String(val(rt, x, 'Label') || '')); })) : [];
+    var g = T('Gigs'), today0 = today(), gigs = g ? g.rows.filter(function (x) { return match(String(val(g, x, 'Promoter') || '')) || match(String(val(g, x, 'Venue') || '')); }).sort(function (a, b) { return String(val(g, a, 'Date')) < String(val(g, b, 'Date')) ? 1 : -1; }) : [];
+    var money = moneyOf(match);
+    el.innerHTML = head +
+      (det ? '<div class="card stack" style="gap:0"><h2 style="margin-bottom:6px">Details</h2>' + det + '</div>' : (r ? '<div class="s13 muted">No details yet. Tap Edit to add the legal name, VAT and billing address.</div>' : '<div class="s13 muted">This name isn\'t in the Companies tab yet.</div>')) +
+      sect('People', null, team ? '<div class="list">' + team + '</div>' : '') +
+      sect('Releases', rels.length, rels.length ? '<div class="stack" style="gap:2px">' + (function () { var keep = MU.layout; MU.layout = 'list'; var h = rels.map(releaseItem).join(''); MU.layout = keep; return h; })() + '</div>' : '') +
+      sect('Gigs', gigs.length, gigs.length ? '<div class="stack" style="gap:8px">' + gigs.map(function (x) { return gigCard(g, x, String(val(g, x, 'Date')) < today0); }).join('') + '</div>' : '') +
+      (projectsWithHtml(name) ? '<div class="card stack" style="gap:4px">' + projectsWithHtml(name) + '</div>' : '') +
+      moneyCard(money);
+  }
+
+  function openPerson(name) { CUR_PE = name; show('person'); window.scrollTo(0, 0); }
+  function renderPerson() {
+    var el = $('v-person'), c = T('Contacts'), r = contactByName(CUR_PE), name = r ? String(val(c, r, 'Name')) : CUR_PE;
+    var head = '<div class="row" style="justify-content:flex-start"><button class="iconbtn" onclick="goBack()" aria-label="Back">‹</button><div class="grow"><div class="eyebrow">PERSON' + (r && val(c, r, 'Role') ? ' · ' + esc(String(val(c, r, 'Role')).toUpperCase()) : '') + '</div><h1 style="margin:0">' + esc(name) + '</h1></div>' +
+      (r ? '<a href="#" class="elink" onclick="editRecord(\'Contacts\',' + r.row + ',\'person\');return false">Edit</a>' : '') + '</div>';
+    var det = r ? detailRows([
+      ['Based in', esc([val(c, r, 'City'), val(c, r, 'Country')].filter(Boolean).join(', '))],
+      ['Email', val(c, r, 'Email') ? '<a href="mailto:' + esc(val(c, r, 'Email')) + '">' + esc(val(c, r, 'Email')) + '</a>' : ''],
+      ['Phone', val(c, r, 'Phone') ? '<a href="tel:' + esc(String(val(c, r, 'Phone')).replace(/\s/g, '')) + '">' + esc(val(c, r, 'Phone')) + '</a>' : ''],
+      ['Instagram', val(c, r, 'Instagram') ? String(val(c, r, 'Instagram')).split(',').map(function (h) { h = h.trim().replace(/^@/, ''); return '<a href="https://instagram.com/' + esc(h) + '" target="_blank" rel="noopener">@' + esc(h) + '</a>'; }).join(', ') : ''],
+      ['Society · IPI', esc([val(c, r, 'Collecting society'), val(c, r, 'IPI')].filter(Boolean).join(' · '))], ['Notes', esc(val(c, r, 'Notes'))]]) : '';
+    var R = T('Roles'), roles = rolesWhere('Person', name).map(function (x) {
+      var at = String(val(R, x, 'At')), role = String(val(R, x, 'Role'));
+      return '<div class="kv"><span>' + esc(role === 'Member' ? 'Member of' : role + ' at') + '</span><span style="text-align:right">' + nameLink(at, artistRec(at) ? 'artist' : 'company') + (val(R, x, 'To') ? ' <span class="small muted">until ' + esc(shortDate(String(val(R, x, 'To')))) + '</span>' : '') + '</span></div>';
+    }).join('');
+    var cr = T('Credits'), creds = cr ? cr.rows.filter(function (x) { return norm(val(cr, x, 'Name')) === norm(name); }) : [];
+    var credHtml = creds.map(function (x) { var t = val(cr, x, 'Track'); return '<div class="kv"><span class="lnk" data-go="trk" data-k="' + esc(t) + '">' + esc(t) + '</span><span class="small muted">' + esc(val(cr, x, 'Role')) + '</span></div>'; }).join('');
+    var sp = T('Splits'), h = sp && ci(sp, 'Rights holder') > -1 ? 'Rights holder' : 'Person', spl = sp ? sp.rows.filter(function (x) { return norm(val(sp, x, h)) === norm(name); }) : [];
+    var splHtml = spl.map(function (x) { var t = val(sp, x, 'Track'); return '<div class="kv"><span class="lnk" data-go="trk" data-k="' + esc(t) + '">' + esc(t) + '</span><span class="small muted">' + esc(val(sp, x, 'Type')) + ' · ' + Math.round((Number(val(sp, x, 'Share')) || 0) * 1000) / 10 + '%</span></div>'; }).join('');
+    var g = T('Gigs'), gigs = g ? g.rows.filter(function (x) { return [ci(g, 'Promoter contact') > -1 ? val(g, x, 'Promoter contact') : '', val(g, x, 'Venue contact')].some(function (v) { return norm(v) === norm(name); }); }) : [];
+    el.innerHTML = head +
+      (det ? '<div class="card stack" style="gap:0"><h2 style="margin-bottom:6px">Details</h2>' + det + '</div>' : (r ? '' : '<div class="s13 muted">This person isn\'t in Contacts yet.</div>')) +
+      sect('Roles', null, roles) + sect('Credits', creds.length, credHtml) + sect('Splits', spl.length, splHtml) +
+      sect('Gigs', gigs.length, gigs.length ? '<div class="stack" style="gap:8px">' + gigs.map(function (x) { return gigCard(g, x, String(val(g, x, 'Date')) < today()); }).join('') + '</div>' : '') +
+      moneyCard(moneyOf(function (n) { return norm(n) === norm(name); }));
+  }
+  // Artist: members are the people with the role Member there (or, until moved, the names in "Members (real names)").
+  function artistMembers(name) {
+    var R = T('Roles'), list = rolesWhere('At', name).filter(function (x) { return /member/i.test(val(R, x, 'Role')); }).map(function (x) { return String(val(R, x, 'Person')); });
+    var a = artistRec(name); if (!list.length && a) list = people(val(T('Artists'), a, 'Members (real names)'));
+    return list;
+  }
+  function artistBasedIn(name) {
+    var c = T('Contacts'), seen = {}, out = [];
+    artistMembers(name).forEach(function (p) { var r = contactByName(p); if (!r) return; var s = [val(c, r, 'City'), val(c, r, 'Country')].filter(Boolean).join(', '); if (s && !seen[norm(s)]) { seen[norm(s)] = 1; out.push(s); } });
+    return out.join(' · ');
+  }
   // Home: Contacts card, a count by role and a way into the full list.
   function contactsCard() {
     var c = T('Contacts'); if (!c) return '';
-    var by = {}; c.rows.forEach(function (r) { var k = String(val(c, r, 'Role') || 'Other'); by[k] = (by[k] || 0) + 1; });
+    var ppl = c.rows.filter(function (r) { return !companyRec(val(c, r, 'Name')); }), nco = coT() ? coT().rows.length : 0;
+    var by = {}; ppl.forEach(function (r) { var k = String(val(c, r, 'Role') || 'Other'); by[k] = (by[k] || 0) + 1; });
     var roles = Object.keys(by).sort(function (a, b) { return by[b] - by[a] || a.localeCompare(b); });
-    return '<div class="card hcard h-contacts">' + cardHead('Contacts', 'All contacts', '$(\'c-q\').value=\'\';show(\'contacts\')') +
-      '<div class="s13 muted" style="margin-bottom:10px">' + c.rows.length + ' people</div><div class="row" style="flex-wrap:wrap;justify-content:flex-start;gap:6px">' +
-      roles.map(function (k) { return '<span class="tag" style="cursor:pointer" onclick="$(\'c-q\').value=\'' + esc(k).replace(/'/g, '') + '\';show(\'contacts\')">' + esc(k) + ' ' + by[k] + '</span>'; }).join('') + '</div></div>';
+    return '<div class="card hcard h-contacts">' + cardHead('Contacts', 'All contacts', 'CTAB=\'people\';$(\'c-q\').value=\'\';show(\'contacts\')') +
+      '<div class="s13 muted" style="margin-bottom:10px">' + ppl.length + ' people · <a href="#" onclick="CTAB=\'companies\';$(\'c-q\').value=\'\';show(\'contacts\');return false">' + nco + ' companies</a></div><div class="row" style="flex-wrap:wrap;justify-content:flex-start;gap:6px">' +
+      roles.map(function (k) { return '<span class="tag" style="cursor:pointer" onclick="CTAB=\'people\';$(\'c-q\').value=\'' + esc(k).replace(/'/g, '') + '\';show(\'contacts\')">' + esc(k) + ' ' + by[k] + '</span>'; }).join('') + '</div></div>';
   }
   function cardHead(title, link, action) {
     return '<div class="hhead"><h2>' + title + '</h2>' + (link ? '<a href="#" onclick="' + action + ';return false">' + link + '</a>' : '') + '</div>';
@@ -1857,10 +1981,21 @@
     var c = T('Contacts'); if (!c) return;
     var el = document.getElementById('g-contacts'); if (!el) return;
     var q = norm(($('c-q') || {}).value);
+    document.querySelectorAll('#c-seg button').forEach(function (b) { b.classList.toggle('on', b.dataset.t === CTAB); });
+    if (CTAB === 'companies') {
+      var co = coT(), list = co ? co.rows.filter(function (r) { return !q || norm([val(co, r, 'Company'), val(co, r, 'Also known as'), val(co, r, 'Legal name'), val(co, r, 'Type'), val(co, r, 'City')].join(' ')).indexOf(q) > -1; })
+        .sort(function (a, b) { return String(val(co, a, 'Company')).localeCompare(String(val(co, b, 'Company'))); }) : [];
+      el.innerHTML = list.map(function (r) { var n = String(val(co, r, 'Company'));
+        return '<div class="item" data-go="company" data-k="' + esc(n) + '"><div class="av" style="background:var(--blueT);color:var(--blue)">' + esc(n.charAt(0).toUpperCase()) + '</div><div class="grow"><div class="title">' + esc(n) + '</div><div class="small muted">' + esc([val(co, r, 'Type'), [val(co, r, 'City'), val(co, r, 'Country')].filter(Boolean).join(', ')].filter(Boolean).join(' · ')) + '</div></div><span class="muted">›</span></div>';
+      }).join('') || '<div class="muted s13">' + (q ? 'No companies found.' : 'No companies yet.') + '</div>';
+      return;
+    }
     var rows = c.rows.slice().sort(function (a, b) { return String(val(c, a, 'Name')).localeCompare(String(val(c, b, 'Name'))); });
-    rows = rows.filter(function (r) { return !q || norm([val(c, r, 'Name'), val(c, r, 'Role'), val(c, r, 'Company / venue'), val(c, r, 'City')].join(' ')).indexOf(q) > -1; });
+    rows = rows.filter(function (r) { return !companyRec(val(c, r, 'Name')) && (!q || norm([val(c, r, 'Name'), val(c, r, 'Role'), val(c, r, 'Company / venue'), val(c, r, 'City')].join(' ')).indexOf(q) > -1); });
+    var R = T('Roles');
     el.innerHTML = rows.map(function (r) {
-      return contactRow(val(c, r, 'Name'), [val(c, r, 'Role'), val(c, r, 'Company / venue'), val(c, r, 'City')].filter(Boolean).join(' · '), r).replace('editRecord(\'Contacts\',' + r.row + ',\'' + view + '\')', 'editRecord(\'Contacts\',' + r.row + ',\'contacts\')');
+      var n = String(val(c, r, 'Name')), at = rolesWhere('Person', n).map(function (x) { return (val(R, x, 'Role') === 'Member' ? '' : val(R, x, 'Role') + ' at ') + val(R, x, 'At'); });
+      return contactRow(n, [val(c, r, 'Role')].concat(at.length ? at : [val(c, r, 'Company / venue')], [val(c, r, 'City')]).filter(Boolean).join(' · '), r).replace(/onclick="editRecord\('Contacts',\d+,'[a-z]*'\)"/, 'data-go="person" data-k="' + esc(n) + '"');
     }).join('') || '<div class="muted s13">' + (q ? 'No contacts found.' : 'No contacts yet.') + '</div>';
   }
 
@@ -1884,7 +2019,7 @@
       '<div class="stack" style="gap:8px"><div class="erow">' + E('Date', 'sm') + E('Status', 'sm') + '</div>' + E('Gig name', 'big') +
         '<div class="stack" style="gap:0">' + K('Venue', 'Venue') + K('City', 'City') + K('Country', 'Country') + K('Gig slot', 'Gig slot') + K('Performance type', 'Performance type') + K('Set length (min)', 'Set length (min)') + K('Set length', 'Set length') + K('With', 'With') + '</div></div>' +
       '<div class="grid2"><div class="stack">' +
-        '<div class="card"><h2>Contacts</h2><div class="stack" style="gap:0;margin-top:6px">' + K('Promoter', 'Promoter') + K('Venue contact', 'Venue contact') + '</div></div>' +
+        '<div class="card"><h2>Contacts</h2><div class="stack" style="gap:0;margin-top:6px">' + K('Promoter (company)', 'Promoter') + K('Promoter contact', 'Promoter contact') + K('Venue contact', 'Venue contact') + '</div></div>' +
         '<div class="card stack" style="gap:10px"><h2>Travel party</h2>' + E('Travel party') + (bools ? '<div class="stack" style="gap:6px">' + bools + '</div>' : '') + K('Travel notes', 'Travel notes') + '</div>' +
         '<div class="card stack" style="gap:0">' + K('Contract link', 'Contract link') + (g.cols.some(function (c) { return c.name === 'Flyer link'; }) ? K('Flyer link', 'Flyer link') : '') + K('Notes', 'Notes') + '</div>' +
       '</div><div class="card stack" style="gap:0"><h2>Finances</h2>' + K('Agreed fee (€)', 'Fee (€)') + K('Tickets sold', 'Tickets sold') + K('Ticket price (€)', 'Ticket price (€)') + '</div></div>' + bar + '</div>';
@@ -2016,7 +2151,7 @@
     var venue = val(g, r, 'Venue'), city = gigPlace(g, r);
     var maps = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent([venue, city].filter(Boolean).join(', '));
     var facts = [val(g, r, 'Gig slot'), val(g, r, 'Performance type'), val(g, r, 'Set length (min)') ? val(g, r, 'Set length (min)') + ' min' : ''].filter(Boolean);
-    var prom = val(g, r, 'Promoter'), vc = val(g, r, 'Venue contact');
+    var prom = val(g, r, 'Promoter'), vc = val(g, r, 'Venue contact'), pc = ci(g, 'Promoter contact') > -1 ? val(g, r, 'Promoter contact') : '';
     var provided = g.cols.filter(function (c) { return c.type === 'bool'; }).map(function (c) {
       var on = !!val(g, r, c.name); return '<span class="tag ' + (on ? 'blue' : '') + '">' + (on ? '✓ ' : '✕ ') + esc(c.name.replace(/ provided$/i, '')) + '</span>';
     }).join(' ');
@@ -2039,8 +2174,8 @@
       '</div>' + (flyer ? '</div>' : '') +
       '<div class="grid2"><div class="stack">' + detailsCard +
       '<div class="card"><h2>Contacts</h2><div class="list">' +
-        (prom ? contactRow(prom, 'Promoter', contactByName(prom)) : '') + (vc ? contactRow(vc, 'Venue contact', contactByName(vc)) : '') +
-        (!prom && !vc ? '<div class="muted s13" style="padding:8px 0">No contacts yet. Tap Edit to add the promoter.</div>' : '') + '</div></div>' +
+        (prom ? entityRow(prom, 'Promoter') : '') + (pc ? entityRow(pc, 'Promoter contact') : '') + (vc ? entityRow(vc, 'Venue contact') : '') +
+        (!prom && !vc && !pc ? '<div class="muted s13" style="padding:8px 0">No contacts yet. Tap Edit to add the promoter.</div>' : '') + '</div></div>' +
       '<div class="card stack" style="gap:10px"><h2>Travel party</h2><div style="font-size:15px">' + esc(val(g, r, 'Travel party') || '—') + '</div>' +
         (provided ? '<div class="chips">' + provided + '</div>' : '') +
         (val(g, r, 'Travel notes') ? '<div class="s13 muted">' + esc(val(g, r, 'Travel notes')) + '</div>' : '') + '</div>' +
@@ -2134,7 +2269,7 @@
     return '<div class="art ' + (cls || '') + '"' + attrs + '>' + (url ? '<img src="' + esc(url) + '" alt="" loading="lazy" onerror="this.remove()">' : '') + (ph || '♪') + '</div>';
   }
   function peopleLinks(s) {
-    return people(s).map(function (p) { return '<span class="lnk" data-go="artist" data-k="' + esc(p) + '">' + esc(p) + '</span>'; }).join(', ');
+    return people(s).map(function (p) { return nameLink(p, 'artist'); }).join(', ');
   }
   function relCollabs(r) {
     var main = people(val(relT(), r, 'Artist')).map(function (p) { return p.toLowerCase(); }), out = [];
@@ -2351,13 +2486,13 @@
   function labelsHtml() {
     var rt = relT(), by = {};
     // Labels tab first (even with no releases yet), then any label written on a release but not in the tab.
-    colVals('Labels', 'Label').forEach(function (l) { by[norm(l)] = { name: l, rels: [], inTab: true }; });
-    rt.rows.forEach(function (r) { var l = String(val(rt, r, 'Label') || '').trim(); if (!l || artistRec(l) || /,/.test(l) || norm(l) === 'palladian') return; var e = by[norm(l)] = by[norm(l)] || { name: l, rels: [] }; e.rels.push(r); });
+    companiesOf(/label/i).forEach(function (l) { by[norm(l)] = { name: l, rels: [], inTab: true }; });
+    rt.rows.forEach(function (r) { var l = String(val(rt, r, 'Label') || '').trim(); if (!l || /,/.test(l) || norm(l) === 'palladian') return; var cr = companyRec(l); if (cr) l = String(val(coT(), cr, 'Company')); else if (artistRec(l)) return; var e = by[norm(l)] = by[norm(l)] || { name: l, rels: [] }; e.rels.push(r); });
     var list = Object.keys(by).map(function (k) { return by[k]; }).sort(function (a, b) { return b.rels.length - a.rels.length || a.name.localeCompare(b.name); });
-    return '<div class="row"><div class="s13 muted">' + list.length + ' labels. Tap one to see its details and releases.</div>' + (T('Labels') ? '<span class="lnk s13" onclick="addRec(\'Labels\')">+ Add label</span>' : '') + '</div><div class="list">' + list.map(function (e) {
-      var latest = sortedReleases(e.rels)[0], art = latest ? relArtUrl(latest) : '', biz = e.inTab ? val(T('Labels'), labelRec(e.name), 'Business name (invoices)') : '';
+    return '<div class="row"><div class="s13 muted">' + list.length + ' labels. Tap one to see its details and releases.</div>' + (coT() ? '<span class="lnk s13" onclick="addRec(\'Companies\',{Type:\'Label\'})">+ Add label</span>' : '') + '</div><div class="list">' + list.map(function (e) {
+      var latest = sortedReleases(e.rels)[0], art = latest ? relArtUrl(latest) : '', biz = e.inTab ? val(coT(), companyRec(e.name), 'Legal name') : '';
       return '<div class="item" data-go="label" data-k="' + esc(e.name) + '">' + artHtml(art) +
-        '<div class="grow"><div class="title">' + esc(e.name) + '</div><div class="small muted">' + [e.rels.length + ' release' + (e.rels.length === 1 ? '' : 's'), latest && relDate(latest) ? 'latest ' + esc(fmtDate(relDate(latest))) : '', biz ? esc(biz) : '', e.inTab || !T('Labels') ? '' : '<span class="tag warn">not in Labels tab</span>'].filter(Boolean).join(' · ') + '</div></div><span class="muted">›</span></div>';
+        '<div class="grow"><div class="title">' + esc(e.name) + '</div><div class="small muted">' + [e.rels.length + ' release' + (e.rels.length === 1 ? '' : 's'), latest && relDate(latest) ? 'latest ' + esc(fmtDate(relDate(latest))) : '', biz ? esc(biz) : '', e.inTab || !coT() ? '' : '<span class="tag warn">not in Companies</span>'].filter(Boolean).join(' · ') + '</div></div><span class="muted">›</span></div>';
     }).join('') + '</div>';
   }
   // Label page: details from the Labels tab (business name, advance, royalties, contact), edited in place.
@@ -2418,7 +2553,7 @@
     var html = '';
     if (MU.filter) {
       var f = MU.filter, rows = filteredReleases(f);
-      html = '<div class="row" style="justify-content:flex-start"><button class="iconbtn" onclick="goBack()" aria-label="Back">‹</button><div class="grow"><div class="eyebrow">' + (f.type === 'label' ? 'LABEL' : 'ARTIST') + '</div><h1 style="font-size:24px">' + esc(f.name) + '</h1>' + artistInfo(f) + '</div></div>' + labelInfo(f) +
+      html = '<div class="row" style="justify-content:flex-start"><button class="iconbtn" onclick="goBack()" aria-label="Back">‹</button><div class="grow"><div class="eyebrow">' + (f.type === 'label' ? 'LABEL' : 'ARTIST') + '</div><h1 style="font-size:24px">' + esc(f.name) + '</h1>' + artistInfo(f) + '</div></div>' + ARTIST_TEAM + labelInfo(f) +
         (f.type === 'artist' ? collabSongsHtml(f.name) : '') +
         (f.type === 'artist' && !rows.length ? '' : '<div class="row" style="margin-top:8px">' + (f.type === 'artist' ? '<h2>Releases</h2>' : '') + '<span class="s13 muted"' + (f.type === 'artist' ? ' style="margin-right:auto;margin-left:10px"' : '') + '>' + rows.length + ' release' + (rows.length === 1 ? '' : 's') + '</span>' + (f.type === 'artist' ? '' : layoutToggle()) + '</div>' +
         (function () { var keep = MU.layout, h; if (f.type === 'artist') MU.layout = 'list';
@@ -2447,15 +2582,22 @@
     splitPairs(el, 'Releases');
     markSubnav();
   }
+  var ARTIST_TEAM = '';
   function artistInfo(f) {
+    ARTIST_TEAM = '';
     if (f.type !== 'artist') return '';
     var a = T('Artists'), r = artistRec(f.name);
     if (!r) return a ? '<div class="small muted">Not in the Artists tab yet. <span class="lnk" data-n="' + esc(f.name) + '" onclick="addRec(\'Artists\',{Artist:this.dataset.n})">+ Add artist</span></div>' : '';
     var ig = String(val(a, r, 'Instagram') || '').replace(/^@/, ''), spo = val(a, r, 'Spotify');
-    var bits = [val(a, r, 'Role'), val(a, r, 'Members (real names)') ? 'Real names: ' + val(a, r, 'Members (real names)') : ''].filter(Boolean).map(esc);
+    var bits = [], based = artistBasedIn(f.name);
+    if (based) bits.push('📍 ' + esc(based));
     if (ig) bits.push('<a href="https://instagram.com/' + esc(ig) + '" target="_blank" rel="noopener">Instagram</a>');
     if (spo) bits.push('<a href="' + esc(spo) + '" target="_blank" rel="noopener">Spotify</a>');
     bits.push('<span class="lnk" onclick="editRecord(\'Artists\',' + r.row + ',\'music\')">✎ Edit artist</span>');
+    var c = T('Contacts'), R = T('Roles');
+    var mem = artistMembers(f.name).map(function (p) { var pr = contactByName(p); return entityRow(p, ['Member'].concat(pr ? [[val(c, pr, 'City'), val(c, pr, 'Country')].filter(Boolean).join(', '), val(c, pr, 'Collecting society'), val(c, pr, 'IPI') ? 'IPI ' + val(c, pr, 'IPI') : ''] : []).filter(Boolean).join(' · ')); }).join('');
+    var team = rolesWhere('At', f.name).filter(function (x) { return !/member/i.test(val(R, x, 'Role')); }).map(function (x) { return entityRow(val(R, x, 'Person'), val(R, x, 'Role')); }).join('');
+    ARTIST_TEAM = mem || team ? '<div class="card stack" style="gap:4px"><h2>' + (mem && !team ? 'Members' : 'People') + '</h2><div class="list">' + mem + team + '</div></div>' : '';
     return '<div class="small muted">' + bits.join(' · ') + '</div>';
   }
   function filteredReleases(f) {
@@ -2697,7 +2839,7 @@
     order = creditOrder(order);
     var body = order.filter(function (k) { return by[k]; }).map(function (k) {
       return '<div class="kv"><span>' + esc(k) + '</span><span style="text-align:right">' + by[k].map(function (x) {
-        var n = String(val(c, x, 'Name') || ''), link = artistRec(n) ? '<span class="lnk" data-go="artist" data-k="' + esc(n) + '">' + esc(n) + '</span>' : esc(n);
+        var n = String(val(c, x, 'Name') || ''), link = nameLink(n, 'person');
         var note = String(val(c, x, 'Notes') || '').trim();
         return link + (note ? ' <span class="muted">(' + esc(note.replace(/^\((.*)\)$/, '$1')) + ')</span>' : '') + (ed ? ' <button class="ed" onclick="editRecord(\'Credits\',' + x.row + ',formBack())" aria-label="Edit credit">Edit</button>' : '');
       }).join(ed ? '<br>' : ', ') + '</span></div>';
@@ -2731,7 +2873,7 @@
         rows.map(function (x) {
           var h = String(val(splits, x, holder) || '');
           var isLabel = k === 'Master' && !/^palladian$/i.test(h.trim()) && isLabelName(h);
-          var name = k === 'Master' ? '<span class="lnk" data-go="' + (isLabel ? 'label' : 'artist') + '" data-k="' + esc(h) + '">' + esc(h) + '</span>' + (isLabel ? ' <span class="small muted">· label</span>' : '') : esc(h) + ipiHtml(h);
+          var name = k === 'Master' ? '<span class="lnk" data-go="' + (isLabel ? 'company' : 'artist') + '" data-k="' + esc(h) + '">' + esc(h) + '</span>' + (isLabel ? ' <span class="small muted">· label</span>' : '') : nameLink(h, 'person') + ipiHtml(h);
           var m = pairs && k === 'Performance & Mechanical' ? pairs[x.row] : null;
           var ed = m ? 'editSplitPair(' + x.row + ',' + m.row + ')' : 'editRecord(\'Splits\',' + x.row + ',formBack())';
           return '<div class="kv"><span>' + name + '</span><span>' + Math.round((Number(val(splits, x, 'Share')) || 0) * 1000) / 10 + '%' + (canEd ? ' <button class="ed" onclick="' + ed + '" aria-label="Edit split">Edit</button>' : '') + '</span></div>';
@@ -2753,10 +2895,12 @@
   function norm(n) { return String(n == null ? '' : n).trim().toLowerCase(); }
   function recByName(table, col, name) { var t = T(table); if (!t) return null; var n = norm(name); return n ? t.rows.filter(function (r) { return norm(val(t, r, col)) === n; })[0] || null : null; }
   function contactRec(n) { return recByName('Contacts', 'Name', n); }
-  function labelRec(n) { return recByName('Labels', 'Label', n); }
+  function labelRec(n) { var r = companyRec(n); return r && /label/i.test(String(val(coT(), r, 'Type') || '')) ? r : null; }
+  function publisherRec(n) { var r = companyRec(n); return r && /publisher/i.test(String(val(coT(), r, 'Type') || '')) ? r : null; }
   function colVals(table, col) { var t = T(table); return t ? t.rows.map(function (r) { return String(val(t, r, col) || '').trim(); }).filter(Boolean) : []; }
-  function masterNames() { return uniq(colVals('Artists', 'Artist').concat(colVals('Labels', 'Label'))); }
-  function rightsPeople() { var c = T('Contacts'); return c ? c.rows.filter(function (r) { return RIGHTS_ROLES.indexOf(String(val(c, r, 'Role'))) > -1; }).map(function (r) { return String(val(c, r, 'Name')).trim(); }).filter(Boolean) : []; }
+  function masterNames() { return uniq(colVals('Artists', 'Artist').concat(companiesOf(/label/i))); }
+  function rightsPeople() { return uniq(rightsPeople0().concat(companiesOf(/publisher/i))); }
+  function rightsPeople0() { var c = T('Contacts'); return c ? c.rows.filter(function (r) { return RIGHTS_ROLES.indexOf(String(val(c, r, 'Role'))) > -1; }).map(function (r) { return String(val(c, r, 'Name')).trim(); }).filter(Boolean) : []; }
   function creditNames() { return uniq(colVals('Contacts', 'Name').concat(colVals('Artists', 'Artist'))); }
   function uniq(a) { var seen = {}; return a.filter(function (x) { var k = norm(x); if (!k || seen[k]) return false; seen[k] = 1; return true; }).sort(function (a, b) { return a.localeCompare(b); }); }
   function lev(a, b) {
@@ -2789,11 +2933,12 @@
       return { level: 'new', as: x.newAs || '' };
     }
     if (kind === 'splits') {
+      if (publisherRec(name)) return { level: 'ok', msg: '' };
       var c = contactRec(name);
       if (c) { var role = String(val(T('Contacts'), c, 'Role') || ''); return RIGHTS_ROLES.indexOf(role) > -1 ? { level: 'ok', msg: '' } : { level: 'bad', msg: esc(name) + ' is in Contacts as ' + esc(role || 'no role') + '. Performance and Mechanical go to a real author or publisher: change their role in Contacts to Artist, Composer/Author or Publisher.' }; }
       var a = artistRec(name), mem = a ? String(val(T('Artists'), a, 'Members (real names)') || '') : '';
       if (a) return { level: 'bad', msg: esc(name) + ' is an artist name. Performance and Mechanical go to the real people' + (mem ? ': ' + people(mem).map(function (m) { return '<span class="lnk" data-use="' + esc(m) + '">' + esc(m) + '</span>'; }).join(', ') : ' (add them as Members in the Artists tab)') + '.' };
-      if (labelRec(name)) return { level: 'bad', msg: esc(name) + ' is a label. Labels only get Master. For publishing, add the publisher to Contacts with the role Publisher.' };
+      if (labelRec(name)) return { level: 'bad', msg: esc(name) + ' is a label. Labels only get Master. For publishing, add the publisher to Companies with the type Publisher.' };
       var sp = closest(name, rightsPeople());
       if (sp && !x.isNew) return { level: 'typo', sug: sp };
       return { level: 'new', role: x.newRole || 'Composer/Author' };
@@ -2881,7 +3026,9 @@
     var el = e.target.closest && e.target.closest('[data-go]'); if (!el) return;
     var go = el.dataset.go, k = el.dataset.k;
     if (go === 'rel' || go === 'trk') { openSide(go, k); return; }
-    if (go === 'label' || go === 'artist') {
+    if (go === 'company' || go === 'label') { e.preventDefault(); openCompany(k); return; }
+    if (go === 'person') { e.preventDefault(); openPerson(k); return; }
+    if (go === 'artist') {
       if (!MU.filter) MU.prevTab = MU.tab === 'overview' ? 'disco' : MU.tab;
       MU.filter = { type: go, name: k };
       if (view !== 'music') show('music'); else { renderMusicMain(); navPush(); }
@@ -2890,11 +3037,15 @@
   });
 
   /* ---------- generic editor ---------- */
-  var OPEN_LIST = { 'Label': 1, 'Contact': 1, 'Promoter': 1, 'Venue contact': 1, 'Partner': 1 };
+  var OPEN_LIST = { 'Label': 1, 'Contact': 1, 'Promoter': 1, 'Promoter contact': 1, 'Venue contact': 1, 'Partner': 1, 'At': 1, 'Person': 1 };
   // Gig contact fields only suggest people with a fitting role; a new name typed there is added to Contacts on save.
   var ROLE_FOR = { 'Promoter': ['Promoter', 'Booker'], 'Venue contact': ['Venue manager', 'Promoter', 'Booker'] };
   function openOptions(c) {
     if (c.name === 'Partner') return chkPool('partner').filter(function (n) { return n && n !== 'PALLADIAN'; }).sort();
+    if (c.name === 'Promoter') return companiesOf(/promoter|festival|venue|booking/i).sort();
+    if (c.name === 'Label') return companiesOf(/label/i).sort();
+    if (c.name === 'At') return uniq(colVals('Artists', 'Artist').concat(colVals('Companies', 'Company'))).sort();
+    if (c.name === 'Person' || c.name === 'Promoter contact') return personNames().sort();
     var roles = ROLE_FOR[c.name]; if (!roles) return c.options || [];
     var ct = T('Contacts'); if (!ct) return c.options || [];
     return ct.rows.filter(function (r) { return roles.indexOf(String(val(ct, r, 'Role'))) > -1; }).map(function (r) { return String(val(ct, r, 'Name')); }).filter(Boolean).sort();
@@ -2984,6 +3135,7 @@
 
   /* ---------- money entry form ---------- */
   function renderForm() {
+    var dlv = $('dl-vendor'); if (dlv && !dlv.childElementCount) dlv.innerHTML = uniq(companyNames().concat(personNames(), colVals('Artists', 'Artist'))).map(function (n) { return '<option value="' + esc(n) + '">'; }).join('');
     if (!D) return;
     var inc = N.kind === 'Income', set = N.kind === 'Settle-up';
     var accent = set ? 'var(--soft)' : inc ? 'var(--pink)' : 'var(--blue)', tint = inc ? 'var(--pinkT)' : 'var(--blueT)';
@@ -3092,7 +3244,7 @@
       '<div class="card stack" style="gap:0">' +
         (set ? '' : kv('Category', esc(r.cat || '—')) + kv('Subcategory', esc(r.sub))) +
         kv(inc ? 'Gabri received' : set ? 'Gabri paid' : 'Gabri paid', r.gabri ? eur(r.gabri) : '—') + kv(inc ? 'Salvo received' : 'Salvo paid', r.salvo ? eur(r.salvo) : '—') +
-        kv('Original amount', esc(r.original)) + kv(inc ? 'Payer' : 'Vendor', esc(r.vendor)) + kv('Related to', rel ? relHtml : '') +
+        kv('Original amount', esc(r.original)) + kv(inc ? 'Payer' : 'Vendor', nameLink(r.vendor, 'company')) + kv('Related to', rel ? relHtml : '') +
         kv('Receipt / proof', r.link ? '<a href="' + esc(r.link) + '" target="_blank" rel="noopener">Open</a>' : '') + '</div>' +
       (r.notes ? '<div class="s13 muted">' + esc(r.notes) + '</div>' : '') +
       '</div>';
