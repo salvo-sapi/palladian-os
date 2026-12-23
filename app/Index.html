@@ -1588,7 +1588,7 @@
     var splHtml = spl.map(function (x) { var t = val(sp, x, 'Track'); return '<div class="kv"><span class="lnk" data-go="trk" data-k="' + esc(t) + '">' + esc(t) + '</span><span class="small muted">' + esc(val(sp, x, 'Type')) + ' · ' + Math.round((Number(val(sp, x, 'Share')) || 0) * 1000) / 10 + '%</span></div>'; }).join('');
     var g = T('Gigs'), gigs = g ? g.rows.filter(function (x) { return [ci(g, 'Promoter contact') > -1 ? val(g, x, 'Promoter contact') : '', val(g, x, 'Venue contact')].some(function (v) { return norm(v) === norm(name); }); }) : [];
     el.innerHTML = head +
-      (det ? '<div class="card stack" style="gap:0"><h2 style="margin-bottom:6px">Details</h2>' + det + '</div>' : (r ? '' : '<div class="s13 muted">This person isn\'t in Contacts yet.</div>')) +
+      (det ? '<div class="card stack" style="gap:0"><h2 style="margin-bottom:6px">Details</h2>' + det + '</div>' : (r ? '' : '<div class="s13 muted">This person isn\'t in Contacts yet. <a href="#" data-n="' + esc(name) + '" onclick="addRec(\'Contacts\',{Name:this.dataset.n});return false">+ Add to Contacts</a></div>')) +
       '<div class="card stack" style="gap:4px"><div class="hhead"><h2>Roles</h2><a href="#" data-n="' + esc(name) + '" onclick="addRec(\'Roles\',{Person:this.dataset.n});return false">+ Add role</a></div>' + (roles || '<div class="s13 muted">No roles yet: member of an artist, or a job at a company.</div>') + '</div>' + sect('Credits', creds.length, credHtml) + sect('Splits', spl.length, splHtml) +
       sect('Gigs', gigs.length, gigs.length ? '<div class="stack" style="gap:8px">' + gigs.map(function (x) { return gigCard(g, x, String(val(g, x, 'Date')) < today()); }).join('') + '</div>' : '') +
       moneyCard(moneyOf(function (n) { return norm(n) === norm(name); }));
@@ -2014,7 +2014,14 @@
     el.innerHTML = rows.map(function (r) {
       var n = String(val(c, r, 'Name')), cr0 = String(val(c, r, 'Role') || ''), at = rolesWhere('Person', n).map(function (x) { var ro = String(val(R, x, 'Role')); return (ro === 'Member' || ro === cr0 ? '' : ro + ' at ') + val(R, x, 'At'); });
       return contactRow(n, [val(c, r, 'Role')].concat(at.length ? at : [val(c, r, 'Company / venue')], [val(c, r, 'City')]).filter(Boolean).join(' · '), r).replace(/onclick="editRecord\('Contacts',\d+,'[a-z]*'\)"/, 'data-go="person" data-k="' + esc(n) + '"');
-    }).join('') || '<div class="muted s13">' + (q ? 'No contacts found.' : 'No contacts yet.') + '</div>';
+    }).join('') + (function () {
+      // People named in Roles (e.g. typed straight into the Sheet) but missing from Contacts still show, so nobody gets lost.
+      var seen = {}, out = '';
+      if (R) R.rows.forEach(function (x) { var n = String(val(R, x, 'Person') || '').trim(), k = norm(n); if (!n || seen[k] || contactByName(n) || companyRec(n)) return; seen[k] = 1;
+        if (q && norm(n + ' ' + val(R, x, 'At')).indexOf(q) < 0) return;
+        out += '<div class="item" data-go="person" data-k="' + esc(n) + '"><div class="av" style="background:var(--pinkT);color:var(--pink)">' + esc(n.charAt(0).toUpperCase()) + '</div><div class="grow"><div class="title">' + esc(n) + '</div><div class="small muted">' + esc(val(R, x, 'Role') + ' · ' + val(R, x, 'At')) + ' · <span style="color:#FFB4A8">not in Contacts yet</span></div></div><span class="muted">›</span></div>'; });
+      return out;
+    })() || '<div class="muted s13">' + (q ? 'No contacts found.' : 'No contacts yet.') + '</div>';
   }
 
   function openGig(row) { currentGigRow = row; gigMoneyOpen = desktop; SL = null; show("gig"); }
