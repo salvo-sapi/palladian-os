@@ -1542,7 +1542,7 @@
     var money = moneyOf(match);
     el.innerHTML = head +
       (det ? '<div class="card stack" style="gap:0"><h2 style="margin-bottom:6px">Details</h2>' + det + '</div>' : (r ? '<div class="s13 muted">No details yet. Tap Edit to add the legal name, VAT and billing address.</div>' : '<div class="s13 muted">This name isn\'t in the Companies tab yet.</div>')) +
-      sect('People', null, team ? '<div class="list">' + team + '</div>' : '') +
+      (r ? '<div class="card stack" style="gap:4px"><div class="hhead"><h2>People</h2><a href="#" data-n="' + esc(name) + '" onclick="addRec(\'Roles\',{At:this.dataset.n});return false">+ Add person</a></div>' + (team ? '<div class="list">' + team + '</div>' : '<div class="s13 muted">No one linked yet.</div>') + '</div>' : '') +
       sect('Releases', rels.length, rels.length ? '<div class="stack" style="gap:2px">' + (function () { var keep = MU.layout; MU.layout = 'list'; var h = rels.map(releaseItem).join(''); MU.layout = keep; return h; })() + '</div>' : '') +
       sect('Gigs', gigs.length, gigs.length ? '<div class="stack" style="gap:8px">' + gigs.map(function (x) { return gigCard(g, x, String(val(g, x, 'Date')) < today0); }).join('') + '</div>' : '') +
       (projectsWithHtml(name) ? '<div class="card stack" style="gap:4px">' + projectsWithHtml(name) + '</div>' : '') +
@@ -1562,7 +1562,7 @@
       ['Society · IPI', esc([val(c, r, 'Collecting society'), val(c, r, 'IPI')].filter(Boolean).join(' · '))], ['Notes', esc(val(c, r, 'Notes'))]]) : '';
     var R = T('Roles'), roles = rolesWhere('Person', name).map(function (x) {
       var at = String(val(R, x, 'At')), role = String(val(R, x, 'Role'));
-      return '<div class="kv"><span>' + esc(role === 'Member' ? 'Member of' : role + ' at') + '</span><span style="text-align:right">' + nameLink(at, artistRec(at) ? 'artist' : 'company') + (val(R, x, 'To') ? ' <span class="small muted">until ' + esc(shortDate(String(val(R, x, 'To')))) + '</span>' : '') + '</span></div>';
+      return '<div class="kv" style="cursor:pointer" onclick="if(!event.target.closest(\'[data-go]\'))editRecord(\'Roles\',' + x.row + ',\'person\')"><span>' + esc(role === 'Member' ? 'Member of' : role + ' at') + '</span><span style="text-align:right">' + nameLink(at, artistRec(at) ? 'artist' : 'company') + (val(R, x, 'To') ? ' <span class="small muted">until ' + esc(shortDate(String(val(R, x, 'To')))) + '</span>' : '') + '</span></div>';
     }).join('');
     var cr = T('Credits'), creds = cr ? cr.rows.filter(function (x) { return norm(val(cr, x, 'Name')) === norm(name); }) : [];
     var credHtml = creds.map(function (x) { var t = val(cr, x, 'Track'); return '<div class="kv"><span class="lnk" data-go="trk" data-k="' + esc(t) + '">' + esc(t) + '</span><span class="small muted">' + esc(val(cr, x, 'Role')) + '</span></div>'; }).join('');
@@ -1571,7 +1571,7 @@
     var g = T('Gigs'), gigs = g ? g.rows.filter(function (x) { return [ci(g, 'Promoter contact') > -1 ? val(g, x, 'Promoter contact') : '', val(g, x, 'Venue contact')].some(function (v) { return norm(v) === norm(name); }); }) : [];
     el.innerHTML = head +
       (det ? '<div class="card stack" style="gap:0"><h2 style="margin-bottom:6px">Details</h2>' + det + '</div>' : (r ? '' : '<div class="s13 muted">This person isn\'t in Contacts yet.</div>')) +
-      sect('Roles', null, roles) + sect('Credits', creds.length, credHtml) + sect('Splits', spl.length, splHtml) +
+      '<div class="card stack" style="gap:4px"><div class="hhead"><h2>Roles</h2><a href="#" data-n="' + esc(name) + '" onclick="addRec(\'Roles\',{Person:this.dataset.n});return false">+ Add role</a></div>' + (roles || '<div class="s13 muted">No roles yet: member of an artist, or a job at a company.</div>') + '</div>' + sect('Credits', creds.length, credHtml) + sect('Splits', spl.length, splHtml) +
       sect('Gigs', gigs.length, gigs.length ? '<div class="stack" style="gap:8px">' + gigs.map(function (x) { return gigCard(g, x, String(val(g, x, 'Date')) < today()); }).join('') + '</div>' : '') +
       moneyCard(moneyOf(function (n) { return norm(n) === norm(name); }));
   }
@@ -2597,7 +2597,7 @@
     var c = T('Contacts'), R = T('Roles');
     var mem = artistMembers(f.name).map(function (p) { var pr = contactByName(p); return entityRow(p, ['Member'].concat(pr ? [[val(c, pr, 'City'), val(c, pr, 'Country')].filter(Boolean).join(', '), val(c, pr, 'Collecting society'), val(c, pr, 'IPI') ? 'IPI ' + val(c, pr, 'IPI') : ''] : []).filter(Boolean).join(' · ')); }).join('');
     var team = rolesWhere('At', f.name).filter(function (x) { return !/member/i.test(val(R, x, 'Role')); }).map(function (x) { return entityRow(val(R, x, 'Person'), val(R, x, 'Role')); }).join('');
-    ARTIST_TEAM = mem || team ? '<div class="card stack" style="gap:4px"><h2>' + (mem && !team ? 'Members' : 'People') + '</h2><div class="list">' + mem + team + '</div></div>' : '';
+    ARTIST_TEAM = '<div class="card stack" style="gap:4px"><div class="hhead"><h2>' + (team ? 'People' : 'Members') + '</h2><a href="#" data-n="' + esc(f.name) + '" onclick="addRec(\'Roles\',{At:this.dataset.n,Role:\'Member\'});return false">+ Add member</a></div>' + (mem || team ? '<div class="list">' + mem + team + '</div>' : '<div class="s13 muted">No members linked yet. Add the real people behind this artist to see their details and where they\'re based.</div>') + '</div>';
     return '<div class="small muted">' + bits.join(' · ') + '</div>';
   }
   function filteredReleases(f) {
