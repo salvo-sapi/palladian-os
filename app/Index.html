@@ -245,6 +245,8 @@
     #slprint .slp{font-family:Helvetica,Arial,sans-serif;font-weight:800;color:#000;text-align:center;line-height:1.35;letter-spacing:.01em}
     #slprint .slp div{white-space:nowrap}
   }
+  .mven{width:200px;flex:0 0 200px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--soft);font-size:14px;padding:0 12px}
+  .item.mhead{cursor:default;padding-top:4px;padding-bottom:4px}
   #busy{position:fixed;inset:0;z-index:200;display:flex;align-items:center;justify-content:center;background:rgba(6,7,9,.35);opacity:0;pointer-events:none;transition:opacity .15s}
   #busy.on{opacity:1;pointer-events:auto}
   .busycard{display:flex;align-items:center;gap:12px;background:var(--card,#1E2026);border:1px solid var(--line);border-radius:14px;padding:14px 20px;font-weight:600;box-shadow:0 18px 50px rgba(0,0,0,.45)}
@@ -415,16 +417,7 @@
         </div>
         <div class="mtop"><div class="stack" style="gap:14px"><div class="card stack" id="m-year" style="gap:12px"></div><div class="card stack" id="m-years" style="gap:12px"></div></div>
         <div id="m-areas"></div></div>
-        <div class="row">
-          <button class="iconbtn" onclick="shiftMonth(-1)" aria-label="Previous month">‹</button>
-          <div class="num" id="m-month" style="font-size:16px">—</div>
-          <button class="iconbtn" onclick="shiftMonth(1)" aria-label="Next month">›</button>
-        </div>
-        <div class="kpis" style="grid-template-columns:repeat(3,minmax(0,1fr))">
-          <div class="kpi"><div class="small muted">In</div><div class="num in" id="m-in">—</div></div>
-          <div class="kpi"><div class="small muted">Out</div><div class="num out" id="m-out">—</div></div>
-          <div class="kpi"><div class="small muted">Net</div><div class="num" id="m-net">—</div></div>
-        </div>
+        <div class="row"><h2 id="m-lhead">All movements</h2><span class="s13 muted" id="m-count"></span></div>
 
         <div class="list" id="m-list"></div>
       </div>
@@ -1061,15 +1054,17 @@
     if (r.type === 'Settle-up') {
       var fromS = r.salvo > 0;
       return '<div class="item' + (MS && MS.row === r.row && desktop ? ' sel' : '') + '" onclick="openEntry(' + r.row + ')"><div class="dot" style="background:var(--grey);color:var(--soft)">⇄</div><div class="grow"><div class="title">Settle-up · ' + (fromS ? 'Salvo → Gabri' : 'Gabri → Salvo') + '</div><div class="small muted">' + esc(r.notes || 'Not income or expense') + '</div></div>' +
-        '<div><div class="amt" style="color:var(--soft)">' + eur(total(r)) + '</div><div class="small muted" style="text-align:right">' + shortDate(r.date) + '</div></div></div>';
+        '<div><div class="amt" style="color:var(--soft)">' + eur(total(r)) + '</div><div class="small muted" style="text-align:right">' + dateY(r.date) + '</div></div></div>';
     }
     var inc = r.type === 'Income';
     var who = r.gabri && r.salvo ? 'Gabri ' + eur(r.gabri) + ' · Salvo ' + eur(r.salvo) : (r.gabri ? 'Gabri' : 'Salvo');
-    var parts = [r.cat + (r.sub ? ' · ' + r.sub : ''), r.related.replace(/^(Gig|Track|Release): /, ''), who].filter(Boolean);
+    var parts = [desktop ? '' : r.vendor, r.cat + (r.sub ? ' · ' + r.sub : ''), r.related.replace(/^(Gig|Track|Release|Project): /, ''), who].filter(Boolean);
     return '<div class="item' + (MS && MS.row === r.row && desktop ? ' sel' : '') + '" onclick="openEntry(' + r.row + ')"><div class="dot" style="background:' + (inc ? 'var(--pinkT)' : 'var(--blueT)') + ';color:' + (inc ? 'var(--pink)' : 'var(--blue)') + '">' + (inc ? '↓' : '↑') + '</div>' +
       '<div class="grow"><div class="title">' + esc(r.desc || r.cat) + '</div><div class="small muted">' + esc(parts.join(' · ')) + '</div></div>' +
-      '<div><div class="amt ' + (inc ? 'in' : 'out') + '">' + (inc ? '+' : '-') + eur(total(r)) + '</div><div class="small muted" style="text-align:right">' + shortDate(r.date) + '</div></div></div>';
+      (desktop ? '<div class="mven">' + esc(r.vendor || '—') + '</div>' : '') +
+      '<div style="min-width:110px"><div class="amt ' + (inc ? 'in' : 'out') + '">' + (inc ? '+' : '-') + eur(total(r)) + '</div><div class="small muted" style="text-align:right">' + dateY(r.date) + '</div></div></div>';
   }
+  function dateY(iso) { return shortDate(iso) + (iso && iso.slice(0, 4) !== today().slice(0, 4) ? ' ' + iso.slice(0, 4) : ''); }
   function sorted(rows) { return rows.slice().sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : b.row - a.row; }); }
 
   function render() {
@@ -1537,20 +1532,23 @@
   }
 
   function renderMoney() {
-    var rows = monthRows(ym(month));
-    var s = sums(rows);
+    var rows = D.rows.slice();
     document.getElementById('m-year').innerHTML = yearCardHtml();
     document.getElementById('m-years').innerHTML = yearsCardHtml();
     document.getElementById('m-areas').innerHTML = areasHtml();
     renderMoneySide();
-    document.getElementById('m-month').textContent = MONTHS[month.getMonth()] + ' ' + month.getFullYear();
-    document.getElementById('m-in').textContent = eur(s.inc);
-    document.getElementById('m-out').textContent = cost(s.out);
-    document.getElementById('m-net').textContent = signed(s.net);
     if (filter !== 'All') rows = rows.filter(function (r) { return r.type === filter; });
+    rows = sorted(rows);
+    $('m-lhead').textContent = filter === 'Income' ? 'All income' : filter === 'Expense' ? 'All expenses' : 'All movements';
+    $('m-count').textContent = rows.length + ' entr' + (rows.length === 1 ? 'y' : 'ies');
     var dc = desktop ? '' : draftCard('entry:new', function (d) { return d.desc || d.cat || 'New entry'; }, 'openNew()');
-    document.getElementById('m-list').innerHTML = (dc ? '<div style="margin-bottom:8px">' + dc + '</div>' : '') + (sorted(rows).map(itemHtml).join('') || '<div class="muted s13" style="padding:12px 0">Nothing here for this month.</div>');
+    var shown = rows.slice(0, MLIM);
+    document.getElementById('m-list').innerHTML = (dc ? '<div style="margin-bottom:8px">' + dc + '</div>' : '') +
+      (desktop && shown.length ? '<div class="item mhead"><div class="dot" style="visibility:hidden"></div><div class="grow small muted">Description</div><div class="mven small muted">Vendor / payer</div><div class="small muted" style="min-width:110px;text-align:right">Amount</div></div>' : '') +
+      (shown.map(itemHtml).join('') || '<div class="muted s13" style="padding:12px 0">Nothing here yet.</div>') +
+      (rows.length > MLIM ? '<button class="pill" style="margin:14px auto 0;display:block" onclick="MLIM+=50;renderMoney()">Show ' + Math.min(50, rows.length - MLIM) + ' more · ' + (rows.length - MLIM) + ' left</button>' : '');
   }
+  var MLIM = 50; // entries shown in the list; "Show more" adds 50
   function shiftMonth(n) { month = new Date(month.getFullYear(), month.getMonth() + n, 1); renderMoney(); }
   function shiftYear(n) { month = new Date(month.getFullYear() + n, month.getMonth(), 1); renderMoney(); }
   function pickMonth(m) { month = new Date(month.getFullYear(), m, 1); renderMoney(); }
@@ -1611,7 +1609,7 @@
           '<div class="yb"><i class="in" style="height:' + Math.round(x.s.inc / top * 100) + '%"></i><i class="out" style="height:' + Math.round(x.s.out / top * 100) + '%"></i></div><span class="yl">' + x.y + '</span></div>';
       }).join('') + '</div>' + profit;
   }
-  segBind('m-filter', 'f', function (f) { if (f === 'Balance') { setSeg('m-filter', 'f', filter); return moneySub('balance'); } filter = f; renderMoney(); markSubs(); });
+  segBind('m-filter', 'f', function (f) { if (f === 'Balance') { setSeg('m-filter', 'f', filter); return moneySub('balance'); } filter = f; MLIM = 50; renderMoney(); markSubs(); });
 
   function renderBalance() {
     document.getElementById('b-result').textContent = D.balance.result || '—';
