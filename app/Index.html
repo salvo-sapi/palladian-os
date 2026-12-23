@@ -236,6 +236,15 @@
   #addm button{background:#22252B;border:1px solid var(--line);border-radius:14px;color:var(--text);padding:14px 6px;display:flex;flex-direction:column;align-items:center;gap:6px;font-size:13px;cursor:pointer}
   #addm button .i{font-size:20px;color:var(--pink);line-height:1}
   @media (min-width:900px){ #addm{align-items:center} #addm .sheet{border-radius:20px;padding:20px} }
+  #slprint{display:none}
+  @media print{
+    @page{size:A4 portrait;margin:15mm}
+    body.printing > *:not(#slprint){display:none !important}
+    body.printing{background:#fff !important;margin:0;padding:0}
+    body.printing #slprint{display:flex;align-items:center;justify-content:center;height:267mm;width:180mm}
+    #slprint .slp{font-family:Helvetica,Arial,sans-serif;font-weight:800;color:#000;text-align:center;line-height:1.35;letter-spacing:.01em}
+    #slprint .slp div{white-space:nowrap}
+  }
   #busy{position:fixed;inset:0;z-index:200;display:flex;align-items:center;justify-content:center;background:rgba(6,7,9,.35);opacity:0;pointer-events:none;transition:opacity .15s}
   #busy.on{opacity:1;pointer-events:auto}
   .busycard{display:flex;align-items:center;gap:12px;background:var(--card,#1E2026);border:1px solid var(--line);border-radius:14px;padding:14px 20px;font-weight:600;box-shadow:0 18px 50px rgba(0,0,0,.45)}
@@ -1808,6 +1817,19 @@
   var PAUSE = '---';
   function isPause(t) { return /^\s*-{3,}\s*$/.test(String(t || '')); }
   function slCount(items) { var n = items.filter(function (x) { return !isPause(x.track); }).length, p = items.length - n; return n + ' song' + (n === 1 ? '' : 's') + (p ? ' · ' + p + ' pause' + (p === 1 ? '' : 's') : ''); }
+  // Print the setlist on one A4 page: bold, centred, "1. TITLE", pauses as ---. The text size fits the page.
+  function slPrint(label) {
+    var items = setlistOf(label); if (!items.length) return;
+    var k = 0, lines = items.map(function (x) { return isPause(x.track) ? '---' : (++k) + '. ' + String(x.track).toUpperCase(); });
+    var longest = lines.reduce(function (m, l) { return Math.max(m, l.length); }, 1);
+    // A4 minus 15 mm margins = 180 × 267 mm. Size by height (line = 1.35 × font) and by width (≈0.62 × font per letter, bold caps).
+    var mm = Math.max(4, Math.min(16, 267 / (lines.length * 1.35), 180 / (longest * 0.66)));
+    var box = $('slprint'); if (!box) { box = document.createElement('div'); box.id = 'slprint'; document.body.appendChild(box); }
+    box.innerHTML = '<div class="slp" style="font-size:' + mm.toFixed(2) + 'mm">' + lines.map(function (l) { return '<div' + (l === '---' ? ' class="p"' : '') + '>' + esc(l) + '</div>'; }).join('') + '</div>';
+    document.body.classList.add('printing');
+    setTimeout(function () { window.print(); }, 50);
+  }
+  window.addEventListener('afterprint', function () { document.body.classList.remove('printing'); });
   function setlistHtml(g, r) {
     var st = T('Setlists');
     if (!st) return '<div class="card stack" style="gap:6px"><div class="hhead"><h2>Setlist</h2></div><div class="s13 muted">Setlists need the latest Code.gs. Paste it in Apps Script and deploy a new version.</div></div>';
@@ -1820,7 +1842,7 @@
       if (!/released/i.test(val(tr, rec, 'Status'))) bits.unshift('unreleased');
       return esc(bits.join(' · '));
     };
-    var head = '<div class="hhead"><h2>Setlist</h2>' + (ed ? '' : '<a href="#" onclick="slStart(' + r.row + ');return false">' + (items.length ? 'Edit' : 'Build setlist') + '</a>') + '</div>';
+    var head = '<div class="hhead"><h2>Setlist</h2>' + (ed ? '' : '<span class="row" style="gap:14px">' + (items.length ? '<a href="#" data-g="' + esc(label) + '" onclick="slPrint(this.dataset.g);return false">Print</a>' : '') + '<a href="#" onclick="slStart(' + r.row + ');return false">' + (items.length ? 'Edit' : 'Build setlist') + '</a></span>') + '</div>';
     var sub = '<div class="small muted">' + slCount(items) + (len ? ' · ' + esc(len) + ' min set' : '') + '</div>';
     if (!ed) {
       if (!items.length) return '<div class="card stack" style="gap:8px">' + head + '<div class="s13 muted">No setlist yet.</div></div>';
