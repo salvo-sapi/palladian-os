@@ -1678,6 +1678,7 @@
       var y = (yc.querySelector('.num') || {}).textContent || '';
       var list = yc.querySelector('.chips'), empty = !list && yc.querySelector(':scope > .s13.muted');
       var mid = document.createElement('div'); mid.className = 'card stack ylist'; mid.style.gap = '10px';
+      if (what === 'Releases' && MUMODE === 'song') what = 'Songs';
       mid.innerHTML = '<div class="row"><h2>' + esc(what) + ' in ' + esc(y) + '</h2><span class="s13 muted">' + (list ? list.children.length : 0) + '</span></div>';
       if (list) mid.appendChild(list); else mid.insertAdjacentHTML('beforeend', '<div class="s13 muted">' + (empty ? empty.textContent : 'Nothing in ' + esc(y) + '.') + '</div>');
       if (empty) empty.remove();
@@ -2486,7 +2487,13 @@
   var MUY = new Date().getFullYear();
   function shiftMuYear(n) { MUY += n; renderMusicMain(); }
   function setMuYear(y) { MUY = y; renderMusicMain(); }
-  function relAllYearsHtml() { var c = {}; relT().rows.forEach(function (r) { var y = +relDate(r).slice(0, 4); if (y) c[y] = (c[y] || 0) + 1; }); return allYearsHtml(c, MUY, 'setMuYear', 'release', 'releases'); }
+  var MUMODE = 'rel'; // Music overview counts releases or songs
+  function relAllYearsHtml() {
+    var c = {};
+    if (MUMODE === 'song') { var tr = trkT(); tr.rows.forEach(function (r) { var y = +firstReleaseDate(val(tr, r, 'Title')).slice(0, 4); if (y) c[y] = (c[y] || 0) + 1; }); return allYearsHtml(c, MUY, 'setMuYear', 'song', 'songs'); }
+    relT().rows.forEach(function (r) { var y = +relDate(r).slice(0, 4); if (y) c[y] = (c[y] || 0) + 1; }); return allYearsHtml(c, MUY, 'setMuYear', 'release', 'releases');
+  }
+  function setMuMode(m) { MUMODE = m; renderMusicMain(); animIn($('mu-main')); }
   function musicYearHtml() {
     var rt = relT(), tr = trkT(), y = String(MUY);
     var years = rt.rows.map(function (r) { return +relDate(r).slice(0, 4); }).filter(Boolean);
@@ -2500,10 +2507,12 @@
       tracklist(val(rt, r, 'Title')).forEach(function (x) { if (x.rec) people(val(tr, x.rec, 'Artist') + ', ' + val(tr, x.rec, 'Remix by')).forEach(function (p) { if (!ours[p.toLowerCase()]) collabs[p.toLowerCase()] = 1; }); });
     });
     var per = []; for (var i = 0; i < 12; i++) per.push(0);
-    rels.forEach(function (r) { per[+relDate(r).slice(5, 7) - 1]++; });
+    var sm = MUMODE === 'song', unit = sm ? 'song' : 'release';
+    var songList = songs.map(function (r) { return { r: r, d: firstReleaseDate(val(tr, r, 'Title')) }; }).sort(function (a, b) { return a.d < b.d ? -1 : a.d > b.d ? 1 : 0; });
+    if (sm) songList.forEach(function (x) { per[+x.d.slice(5, 7) - 1]++; }); else rels.forEach(function (r) { per[+relDate(r).slice(5, 7) - 1]++; });
     var top = Math.max.apply(null, per.concat([1])), nowM = String(new Date().getFullYear()) === y ? new Date().getMonth() : -1;
     var bars = per.map(function (n, i) {
-      return '<div class="ybar' + (i === nowM ? ' on' : '') + '" title="' + MONTHS[i] + ': ' + n + ' release' + (n === 1 ? '' : 's') + '"><div class="yb"><i class="in" style="height:' + Math.round(n / top * 100) + '%;width:46%;max-width:12px"></i></div><span>' + MONTHS[i][0] + '</span></div>';
+      return '<div class="ybar' + (i === nowM ? ' on' : '') + '" title="' + MONTHS[i] + ': ' + n + ' ' + unit + (n === 1 ? '' : 's') + '"><div class="yb"><i class="in" style="height:' + Math.round(n / top * 100) + '%;width:46%;max-width:12px"></i></div><span>' + MONTHS[i][0] + '</span></div>';
     }).join('');
     var k = function (label, n, go) { return '<div class="kpi"' + (go ? ' style="cursor:pointer" onclick="' + go + '"' : '') + '><div class="small muted">' + label + '</div><div class="num">' + n + '</div></div>'; };
     return '<div class="card stack" style="gap:12px">' +
@@ -2512,7 +2521,8 @@
         '<button class="iconbtn" onclick="shiftMuYear(1)" aria-label="Next year"' + (MUY >= maxY ? ' disabled style="opacity:.3"' : '') + '>›</button></div>' +
       '<div class="kpis kpis4">' + k('Releases', rels.length) + k('New songs', songs.length) + k('Collaborators', Object.keys(collabs).length, "muTab('collabs')") + k('Labels', Object.keys(labels).length, "muTab('labels')") + '</div>' +
       '<div class="ybars">' + bars + '</div>' +
-      (rels.length ? '<div class="chips">' + rels.map(function (r) { var t = val(rt, r, 'Title'); return '<span class="tag relchip" data-go="rel" data-k="' + esc(t) + '">' + esc(shortDate(relDate(r))) + ' · ' + esc(t) + '</span>'; }).join('') + '</div>' : '<div class="s13 muted">No dated releases in ' + y + '.</div>') +
+      (sm ? (songList.length ? '<div class="chips">' + songList.map(function (x) { var t = val(tr, x.r, 'Title'); return '<span class="tag relchip" data-go="trk" data-k="' + esc(t) + '">' + esc(shortDate(x.d)) + ' · ' + esc(t) + '</span>'; }).join('') + '</div>' : '<div class="s13 muted">No new songs in ' + y + '.</div>') :
+      rels.length ? '<div class="chips">' + rels.map(function (r) { var t = val(rt, r, 'Title'); return '<span class="tag relchip" data-go="rel" data-k="' + esc(t) + '">' + esc(shortDate(relDate(r))) + ' · ' + esc(t) + '</span>'; }).join('') + '</div>' : '<div class="s13 muted">No dated releases in ' + y + '.</div>') +
     '</div>';
   }
   function overviewHtml() {
@@ -2527,7 +2537,8 @@
     if (past[0]) html += heroHtml(past[0], 'LATEST RELEASE · ' + fmtDate(relDate(past[0])).toUpperCase());
     var missing = 0;
     tr.rows.filter(released).forEach(function (r) { if (!val(tr, r, 'ISRC') || !String(val(tr, r, 'Song link') || '').trim()) missing++; });
-    html += '<div class="pair">' + musicYearHtml() + relAllYearsHtml() + '</div>';
+    html += '<div class="seg" style="max-width:320px"><button class="' + (MUMODE === 'rel' ? 'on' : '') + '" onclick="setMuMode(\'rel\')">Releases</button><button class="' + (MUMODE === 'song' ? 'on' : '') + '" onclick="setMuMode(\'song\')">Songs</button></div>' +
+      '<div class="pair">' + musicYearHtml() + relAllYearsHtml() + '</div>';
     if (missing) { var ni = TODOS.isrc.rows().length, ns = TODOS.song.rows().length;
       html += '<div class="card s13 muted">' + [ni ? '<a href="#" onclick="openTodo(\'isrc\');return false">' + ni + ' song' + (ni === 1 ? '' : 's') + ' without ISRC</a>' : '', ns ? '<a href="#" onclick="openTodo(\'song\');return false">' + ns + ' without the song file</a>' : ''].filter(Boolean).join(' · ') + '</div>'; }
     html += '<div class="row"><h2>Recent releases</h2><a href="#" class="s13" onclick="muTab(\'disco\');return false">See all</a></div>' +
