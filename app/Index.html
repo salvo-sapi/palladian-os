@@ -260,6 +260,7 @@
   body.peekopen{overflow:hidden}
   @media (min-width:900px){ #peek{align-items:center} #peek .pk{border-radius:20px;padding:20px} }
   @media (min-width:900px){ #v-side > .stack{max-width:860px} #v-side .art{max-width:280px;max-height:280px} }
+  .sdot{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:7px;vertical-align:1px;flex:none}
   #busy{position:fixed;inset:0;z-index:200;display:flex;align-items:center;justify-content:center;background:rgba(6,7,9,.35);opacity:0;pointer-events:none;transition:opacity .15s}
   #busy.on{opacity:1;pointer-events:auto}
   .busycard{display:flex;align-items:center;gap:12px;background:var(--card,#1E2026);border:1px solid var(--line);border-radius:14px;padding:14px 20px;font-weight:600;box-shadow:0 18px 50px rgba(0,0,0,.45)}
@@ -1938,6 +1939,7 @@
   function gigCountry(g, r) { return (ci(g, 'Country') > -1 && String(val(g, r, 'Country') || '').trim().toUpperCase()) || countryOf(val(g, r, 'City')); }
   function countryOf(city) { var p = String(city || '').split(','); return p.length > 1 ? p[p.length - 1].trim().toUpperCase() : ''; }
   // Gig slot groups for the stats: Main act, Support, Festival (anything else = Other).
+  function slotColor(sl) { var x = SLOTS.filter(function (s0) { return s0[0] === sl; })[0]; return x ? x[1] : 'var(--muted)'; }
   var SLOTS = [['Main act', 'var(--pink)'], ['Support', 'var(--blue)'], ['Festival', '#C9B37E'], ['Other', 'var(--muted)']];
   function slotOf(g, r) { var v = String(val(g, r, 'Gig slot') || '').trim().toLowerCase(); return v === 'main act' ? 'Main act' : v === 'support' ? 'Support' : v === 'festival' ? 'Festival' : 'Other'; }
   function slotCounts(g, rows) { var c = { 'Main act': 0, 'Support': 0, 'Festival': 0, 'Other': 0 }; rows.forEach(function (r) { c[slotOf(g, r)]++; }); return c; }
@@ -1954,10 +1956,14 @@
     var cities = {}, countries = {}, fees = 0;
     list.forEach(function (r) { var c = String(val(g, r, 'City') || '').trim(); if (c) cities[c.split(',')[0].trim().toLowerCase()] = 1; var k = gigCountry(g, r); if (k) countries[k] = 1; fees += Number(val(g, r, 'Fee (€)')) || 0; });
     var per = []; for (var i = 0; i < 12; i++) per.push(0);
-    list.forEach(function (r) { per[+String(val(g, r, 'Date')).slice(5, 7) - 1]++; });
+    // Month bars stacked by slot, in the same colours as the legend and the All years chart.
+    var bySlot = per.map(function () { return {}; });
+    list.forEach(function (r) { var m = +String(val(g, r, 'Date')).slice(5, 7) - 1; per[m]++; var sl = slotOf(g, r) || 'Other'; bySlot[m][sl] = (bySlot[m][sl] || 0) + 1; });
     var top = Math.max.apply(null, per.concat([1])), nowM = String(new Date().getFullYear()) === y ? new Date().getMonth() : -1;
     var bars = per.map(function (n, i) {
-      return '<div class="ybar' + (i === nowM ? ' on' : '') + '" title="' + MONTHS[i] + ': ' + n + ' gig' + (n === 1 ? '' : 's') + '"><div class="yb"><i class="in" style="height:' + Math.round(n / top * 100) + '%;width:46%;max-width:12px"></i></div><span>' + MONTHS[i][0] + '</span></div>';
+      var stack = SLOTS.map(function (s0) { var c0 = bySlot[i][s0[0]]; return c0 ? '<i style="height:' + (c0 / top * 100) + '%;background:' + s0[1] + ';max-width:12px"></i>' : ''; }).join('');
+      var tip = MONTHS[i] + ': ' + n + ' gig' + (n === 1 ? '' : 's') + SLOTS.map(function (s0) { return bySlot[i][s0[0]] ? ', ' + bySlot[i][s0[0]] + ' ' + s0[0].toLowerCase() : ''; }).join('');
+      return '<div class="ybar' + (i === nowM ? ' on' : '') + '" title="' + esc(tip) + '"><div class="yb ystack">' + (stack || '<i style="height:3px;background:var(--line);max-width:12px"></i>') + '</div><span>' + MONTHS[i][0] + '</span></div>';
     }).join('');
     var k = function (label, n) { return '<div class="kpi"><div class="small muted">' + label + '</div><div class="num">' + n + '</div></div>'; };
     var t = today();
@@ -1968,7 +1974,7 @@
       '<div class="kpis kpis4">' + k('Gigs', list.length) + k('Cities', Object.keys(cities).length) + k('Countries', Object.keys(countries).length) + k('Agreed fees', eurR(fees)) + '</div>' +
       (list.length ? slotChips(slotCounts(g, list)) : '') +
       '<div class="ybars">' + bars + '</div>' +
-      (list.length ? '<div class="chips">' + list.map(function (r) { var d = String(val(g, r, 'Date')); return '<span class="tag relchip' + (d > t ? ' soon' : '') + '" onclick="openGig(' + r.row + ')">' + esc(shortDate(d)) + ' · ' + esc(val(g, r, 'Gig name') || val(g, r, 'Venue') || 'Gig') + '</span>'; }).join('') + '</div>'
+      (list.length ? '<div class="chips">' + list.map(function (r) { var d = String(val(g, r, 'Date')); return '<span class="tag relchip' + (d > t ? ' soon' : '') + '" onclick="openGig(' + r.row + ')"><i class="sdot" style="background:' + slotColor(slotOf(g, r)) + '"></i>' + esc(shortDate(d)) + ' · ' + esc(val(g, r, 'Gig name') || val(g, r, 'Venue') || 'Gig') + '</span>'; }).join('') + '</div>'
         : '<div class="s13 muted">No gigs in ' + y + '.</div>') + '</div>';
   }
   // One bar per year with its total; tap a year to open it in the card above.
