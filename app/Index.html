@@ -246,7 +246,9 @@
     #slprint .slp{font-family:Helvetica,Arial,sans-serif;font-weight:800;color:#000;text-align:center;line-height:1.35;letter-spacing:.01em}
     #slprint .slp div{white-space:nowrap}
   }
-  .mven{width:200px;flex:0 0 200px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--soft);font-size:14px;padding:0 12px}
+  .mcol{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--soft);font-size:14px;padding:0 12px}
+  .mven{width:200px;flex:0 0 200px} .mcat{width:210px;flex:0 0 210px}
+  .item.mhead .mh{font-size:13px;color:var(--muted);font-weight:400}
   .item.mhead{cursor:default;padding-top:4px;padding-bottom:4px}
   .seg.mini{width:auto;padding:3px;flex:0 0 auto}.seg.mini button{padding:5px 10px;font-size:12px;min-height:0;height:auto}
   #peek{position:fixed;inset:0;z-index:160;display:flex;align-items:flex-end;justify-content:center;background:rgba(6,7,9,.6);opacity:0;pointer-events:none;transition:opacity .15s}
@@ -1098,14 +1100,16 @@
     if (r.type === 'Settle-up') {
       var fromS = r.salvo > 0;
       return '<div class="item' + (MS && MS.row === r.row && desktop ? ' sel' : '') + '" onclick="openEntry(' + r.row + ')"><div class="dot" style="background:var(--grey);color:var(--soft)">⇄</div><div class="grow"><div class="title">Settle-up · ' + (fromS ? 'Salvo → Gabri' : 'Gabri → Salvo') + '</div><div class="small muted">' + esc(r.notes || 'Not income or expense') + '</div></div>' +
-        '<div><div class="amt" style="color:var(--soft)">' + eur(total(r)) + '</div><div class="small muted" style="text-align:right">' + dateY(r.date) + '</div></div></div>';
+        (desktop ? '<div class="mcol mcat">Settle-up</div><div class="mcol mven">—</div>' : '') +
+        '<div style="min-width:110px"><div class="amt" style="color:var(--soft);text-align:right">' + eur(total(r)) + '</div><div class="small muted" style="text-align:right">' + dateY(r.date) + '</div></div></div>';
     }
     var inc = r.type === 'Income';
     var who = r.gabri && r.salvo ? 'Gabri ' + eur(r.gabri) + ' · Salvo ' + eur(r.salvo) : (r.gabri ? 'Gabri' : 'Salvo');
-    var parts = [desktop ? '' : r.vendor, r.cat + (r.sub ? ' · ' + r.sub : ''), r.related.replace(/^(Gig|Track|Release|Project): /, ''), who].filter(Boolean);
+    var parts = [desktop ? '' : r.vendor, desktop ? '' : r.cat + (r.sub ? ' · ' + r.sub : ''), r.related.replace(/^(Gig|Track|Release|Project): /, ''), who].filter(Boolean);
     return '<div class="item' + (MS && MS.row === r.row && desktop ? ' sel' : '') + '" onclick="openEntry(' + r.row + ')"><div class="dot" style="background:' + (inc ? 'var(--pinkT)' : 'var(--blueT)') + ';color:' + (inc ? 'var(--pink)' : 'var(--blue)') + '">' + (inc ? '↓' : '↑') + '</div>' +
       '<div class="grow"><div class="title">' + esc(r.desc || r.cat) + '</div><div class="small muted">' + esc(parts.join(' · ')) + '</div></div>' +
-      (desktop ? '<div class="mven" onclick="var t=event.target.closest(\'[data-go]\');if(t){event.stopPropagation();peek(t.dataset.go,t.dataset.k)}">' + (r.vendor ? nameLink(r.vendor, 'company') : '—') + '</div>' : '') +
+      (desktop ? '<div class="mcol mcat">' + esc([r.cat, r.sub].filter(Boolean).join(' · ') || '—') + '</div>' : '') +
+      (desktop ? '<div class="mcol mven" onclick="var t=event.target.closest(\'[data-go]\');if(t){event.stopPropagation();peek(t.dataset.go,t.dataset.k)}">' + (r.vendor ? nameLink(r.vendor, 'company') : '—') + '</div>' : '') +
       '<div style="min-width:110px"><div class="amt ' + (inc ? 'in' : 'out') + '">' + (inc ? '+' : '-') + eur(total(r)) + '</div><div class="small muted" style="text-align:right">' + dateY(r.date) + '</div></div></div>';
   }
   function dateY(iso) { return shortDate(iso); }
@@ -1791,7 +1795,7 @@
     var dc = desktop ? '' : draftCard('entry:new', function (d) { return d.desc || d.cat || 'New entry'; }, 'openNew()');
     var shown = rows.slice(0, MLIM);
     document.getElementById('m-list').innerHTML = (dc ? '<div style="margin-bottom:8px">' + dc + '</div>' : '') +
-      (desktop && shown.length ? '<div class="item mhead"><div class="dot" style="visibility:hidden"></div><div class="grow small muted">Description</div><div class="mven small muted">Vendor / payer</div><div class="small muted" style="min-width:110px;text-align:right">Amount</div></div>' : '') +
+      (desktop && shown.length ? '<div class="item mhead"><div class="dot" style="visibility:hidden"></div><div class="grow mh">Description</div><div class="mcol mcat mh">Category</div><div class="mcol mven mh">Vendor / payer</div><div class="mh" style="min-width:110px;text-align:right">Amount</div></div>' : '') +
       (shown.map(itemHtml).join('') || '<div class="muted s13" style="padding:12px 0">Nothing here yet.</div>') +
       (rows.length > MLIM ? '<button class="pill" style="margin:14px auto 0;display:block" onclick="MLIM+=50;renderMoney()">Show ' + Math.min(50, rows.length - MLIM) + ' more · ' + (rows.length - MLIM) + ' left</button>' : '');
   }
