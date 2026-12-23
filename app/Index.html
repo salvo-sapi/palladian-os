@@ -247,6 +247,7 @@
   }
   .mven{width:200px;flex:0 0 200px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--soft);font-size:14px;padding:0 12px}
   .item.mhead{cursor:default;padding-top:4px;padding-bottom:4px}
+  .seg.mini{width:auto;padding:3px;flex:0 0 auto}.seg.mini button{padding:5px 10px;font-size:12px;min-height:0;height:auto}
   #busy{position:fixed;inset:0;z-index:200;display:flex;align-items:center;justify-content:center;background:rgba(6,7,9,.35);opacity:0;pointer-events:none;transition:opacity .15s}
   #busy.on{opacity:1;pointer-events:auto}
   .busycard{display:flex;align-items:center;gap:12px;background:var(--card,#1E2026);border:1px solid var(--line);border-radius:14px;padding:14px 20px;font-weight:600;box-shadow:0 18px 50px rgba(0,0,0,.45)}
@@ -1678,7 +1679,6 @@
       var y = (yc.querySelector('.num') || {}).textContent || '';
       var list = yc.querySelector('.chips'), empty = !list && yc.querySelector(':scope > .s13.muted');
       var mid = document.createElement('div'); mid.className = 'card stack ylist'; mid.style.gap = '10px';
-      if (what === 'Releases' && MUMODE === 'song') what = 'Songs';
       mid.innerHTML = '<div class="row"><h2>' + esc(what) + ' in ' + esc(y) + '</h2><span class="s13 muted">' + (list ? list.children.length : 0) + '</span></div>';
       if (list) mid.appendChild(list); else mid.insertAdjacentHTML('beforeend', '<div class="s13 muted">' + (empty ? empty.textContent : 'Nothing in ' + esc(y) + '.') + '</div>');
       if (empty) empty.remove();
@@ -1727,12 +1727,13 @@
         : '<div class="s13 muted">No gigs in ' + y + '.</div>') + '</div>';
   }
   // One bar per year with its total; tap a year to open it in the card above.
-  function allYearsHtml(counts, cur, pick, one, many) {
+  function allYearsHtml(counts, cur, pick, one, many, extra) {
     var ys = Object.keys(counts).map(Number); if (!ys.length) return '';
     var lo = Math.min.apply(null, ys), hi = Math.max.apply(null, ys.concat([new Date().getFullYear()])), list = [];
     for (var y = lo; y <= hi; y++) list.push({ y: y, n: counts[y] || 0 });
     var top = Math.max.apply(null, list.map(function (x) { return x.n; }).concat([1])), total = list.reduce(function (s, x) { return s + x.n; }, 0);
-    return '<div class="card stack" style="gap:12px"><div class="row"><h2>All years</h2><span class="s13 muted">' + total + ' ' + (total === 1 ? one : many) + ' in total</span></div>' +
+    return '<div class="card stack" style="gap:12px"><div class="row"><h2>All years</h2>' + (extra ? extra : '<span class="s13 muted">' + total + ' ' + (total === 1 ? one : many) + ' in total</span>') + '</div>' +
+      (extra ? '<div class="s13 muted" style="margin-top:-6px">' + total + ' ' + (total === 1 ? one : many) + ' in total</div>' : '') +
       '<div class="yrs">' + list.map(function (x) {
         return '<div class="yr' + (x.y === cur ? ' on' : '') + '" onclick="' + pick + '(' + x.y + ')" title="' + x.y + ': ' + x.n + ' ' + (x.n === 1 ? one : many) + '">' +
           '<span class="yrn">' + (x.n || '') + '</span><div class="yb"><i class="in" style="height:' + Math.round(x.n / top * 100) + '%;width:46%;max-width:18px"></i></div><span class="yl">' + x.y + '</span></div>';
@@ -2490,10 +2491,14 @@
   var MUMODE = 'rel'; // Music overview counts releases or songs
   function relAllYearsHtml() {
     var c = {};
-    if (MUMODE === 'song') { var tr = trkT(); tr.rows.forEach(function (r) { var y = +firstReleaseDate(val(tr, r, 'Title')).slice(0, 4); if (y) c[y] = (c[y] || 0) + 1; }); return allYearsHtml(c, MUY, 'setMuYear', 'song', 'songs'); }
-    relT().rows.forEach(function (r) { var y = +relDate(r).slice(0, 4); if (y) c[y] = (c[y] || 0) + 1; }); return allYearsHtml(c, MUY, 'setMuYear', 'release', 'releases');
+    var sw = '<div class="seg mini"><button class="' + (MUMODE === 'rel' ? 'on' : '') + '" onclick="setMuMode(\'rel\')">Releases</button><button class="' + (MUMODE === 'song' ? 'on' : '') + '" onclick="setMuMode(\'song\')">Songs</button></div>';
+    if (MUMODE === 'song') { var tr = trkT(); tr.rows.forEach(function (r) { var y = +firstReleaseDate(val(tr, r, 'Title')).slice(0, 4); if (y) c[y] = (c[y] || 0) + 1; }); return allYearsHtml(c, MUY, 'setMuYear', 'song', 'songs', sw); }
+    relT().rows.forEach(function (r) { var y = +relDate(r).slice(0, 4); if (y) c[y] = (c[y] || 0) + 1; }); return allYearsHtml(c, MUY, 'setMuYear', 'release', 'releases', sw);
   }
-  function setMuMode(m) { MUMODE = m; renderMusicMain(); animIn($('mu-main')); }
+  function setMuMode(m) {
+    MUMODE = m; var p = document.querySelector('#mu-main .pair'), old = p && p.children[1]; if (!old) return renderMusicMain();
+    var tmp = document.createElement('div'); tmp.innerHTML = relAllYearsHtml(); var card = tmp.firstChild; p.replaceChild(card, old); animIn(card);
+  }
   function musicYearHtml() {
     var rt = relT(), tr = trkT(), y = String(MUY);
     var years = rt.rows.map(function (r) { return +relDate(r).slice(0, 4); }).filter(Boolean);
@@ -2507,7 +2512,7 @@
       tracklist(val(rt, r, 'Title')).forEach(function (x) { if (x.rec) people(val(tr, x.rec, 'Artist') + ', ' + val(tr, x.rec, 'Remix by')).forEach(function (p) { if (!ours[p.toLowerCase()]) collabs[p.toLowerCase()] = 1; }); });
     });
     var per = []; for (var i = 0; i < 12; i++) per.push(0);
-    var sm = MUMODE === 'song', unit = sm ? 'song' : 'release';
+    var sm = false, unit = 'release';
     var songList = songs.map(function (r) { return { r: r, d: firstReleaseDate(val(tr, r, 'Title')) }; }).sort(function (a, b) { return a.d < b.d ? -1 : a.d > b.d ? 1 : 0; });
     if (sm) songList.forEach(function (x) { per[+x.d.slice(5, 7) - 1]++; }); else rels.forEach(function (r) { per[+relDate(r).slice(5, 7) - 1]++; });
     var top = Math.max.apply(null, per.concat([1])), nowM = String(new Date().getFullYear()) === y ? new Date().getMonth() : -1;
@@ -2537,8 +2542,7 @@
     if (past[0]) html += heroHtml(past[0], 'LATEST RELEASE · ' + fmtDate(relDate(past[0])).toUpperCase());
     var missing = 0;
     tr.rows.filter(released).forEach(function (r) { if (!val(tr, r, 'ISRC') || !String(val(tr, r, 'Song link') || '').trim()) missing++; });
-    html += '<div class="seg" style="max-width:320px"><button class="' + (MUMODE === 'rel' ? 'on' : '') + '" onclick="setMuMode(\'rel\')">Releases</button><button class="' + (MUMODE === 'song' ? 'on' : '') + '" onclick="setMuMode(\'song\')">Songs</button></div>' +
-      '<div class="pair">' + musicYearHtml() + relAllYearsHtml() + '</div>';
+    html += '<div class="pair">' + musicYearHtml() + relAllYearsHtml() + '</div>';
     if (missing) { var ni = TODOS.isrc.rows().length, ns = TODOS.song.rows().length;
       html += '<div class="card s13 muted">' + [ni ? '<a href="#" onclick="openTodo(\'isrc\');return false">' + ni + ' song' + (ni === 1 ? '' : 's') + ' without ISRC</a>' : '', ns ? '<a href="#" onclick="openTodo(\'song\');return false">' + ns + ' without the song file</a>' : ''].filter(Boolean).join(' · ') + '</div>'; }
     html += '<div class="row"><h2>Recent releases</h2><a href="#" class="s13" onclick="muTab(\'disco\');return false">See all</a></div>' +
