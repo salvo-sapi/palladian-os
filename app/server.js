@@ -257,9 +257,9 @@ function addSettle(s) {
 
 /* ---------- generic tabs: Gigs, Tracks, Releases, Splits, Contacts ---------- */
 
-const TABLES = ['Gigs', 'Tracks', 'Releases', 'Tracklists', 'Splits', 'Credits', 'Setlists', 'Artists', 'Labels', 'Contacts'];
+const TABLES = ['Gigs', 'Tracks', 'Releases', 'Tracklists', 'Splits', 'Credits', 'Setlists', 'Artists', 'Labels', 'Contacts', 'Projects'];
 // The column that names each row: renaming it carries the new name everywhere it's used.
-const KEY_COL = { Artists: 'Artist', Labels: 'Label', Contacts: 'Name' };
+const KEY_COL = { Artists: 'Artist', Labels: 'Label', Contacts: 'Name', Projects: 'Project' };
 
 function cell_(v) {
   if (v instanceof Date) return iso_(v);
@@ -414,6 +414,12 @@ function recordNames_(name, values) {
     splitNames_(values.Artist).forEach(function (n) { add.push({ tab: 'Artists', name: n, role: 'Collaborator', note: 'Added from the song ' + (values.Title || '') }); });
     splitNames_(values['Remix by']).forEach(function (n) { add.push({ tab: 'Artists', name: n, role: 'Remixer', note: 'Added from the song ' + (values.Title || '') }); });
   }
+  if (name === 'Projects' && values.Partner) {
+    // a partner already known as an artist or label stays there; anyone else goes to Contacts
+    const n = String(values.Partner).trim(), known = function (tab, col) { try { const sh = sheet_(tab), h = headers_(sh)[col], last = sh.getLastRow();
+      return h !== undefined && last > 1 && sh.getRange(2, h + 1, last - 1, 1).getValues().some(function (r) { return String(r[0]).trim().toLowerCase() === n.toLowerCase(); }); } catch (e) { return false; } };
+    if (n && !known('Artists', 'Artist') && !known('Labels', 'Label')) add.push({ tab: 'Contacts', name: n, role: '', note: 'Added from the project ' + (values.Project || '') });
+  }
   if (add.length) addNames_(add);
 }
 
@@ -516,6 +522,8 @@ function renameEverywhere_(name, oldT, newT) {
   } else if (name === 'Releases') {
     swap('Tracklists', 'Release', oldT, newT);
     swap('Money', 'Related to', 'Release: ' + oldT, 'Release: ' + newT);
+  } else if (name === 'Projects') {
+    swap('Money', 'Related to', 'Project: ' + oldT, 'Project: ' + newT);
   } else if (name === 'Gigs') {
     swap('Money', 'Related to', 'Gig: ' + oldT, 'Gig: ' + newT);
     swap('Setlists', 'Gig', oldT, newT);

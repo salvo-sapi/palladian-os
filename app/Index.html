@@ -200,11 +200,11 @@
   .hbars{flex:1;min-height:70px}
   .hbars .yb{height:100%;min-height:50px}
   .hbars .ybar{height:100%;justify-content:flex-end}
-  .h-up{order:1}.h-stats{order:2}.h-music{order:3}.h-todo{order:4}.h-money{order:5}.h-cal{order:6}.h-contacts{order:7}
+  .h-up{order:1}.h-stats{order:2}.h-music{order:3}.h-todo{order:4}.h-money{order:5}.h-cal{order:6}.h-contacts{order:7}.h-proj{order:4}
   @media (min-width:900px){
     .hgrid{grid-template-columns:repeat(3,minmax(0,1fr))}
     .h-stats{grid-column:1/-1;order:0}
-    .h-up{order:1}.h-cal{order:2}.h-music{order:3}.h-todo{order:4;grid-column:span 2}.h-money{order:5}.h-contacts{order:6}
+    .h-up{order:1}.h-cal{order:2}.h-music{order:3}.h-todo{order:4;grid-column:span 2}.h-money{order:5}.h-contacts{order:6}.h-proj{order:5}
     .list.tgrid{grid-template-columns:repeat(2,minmax(0,1fr))}
     .h-cal .cal .cd{height:38px}
   }
@@ -473,6 +473,10 @@
     </div>
   </section>
 
+  <!-- PROJECTS (from Home) -->
+  <section id="v-projects" class="stack hidden"></section>
+  <section id="v-proj" class="stack hidden"></section>
+
   <!-- CONTACTS (from Home) -->
   <section id="v-contacts" class="stack hidden">
     <div class="row" style="justify-content:flex-start"><button type="button" class="iconbtn" onclick="goBack()" aria-label="Back">‹</button><h1 class="grow">Contacts</h1><button class="iconbtn plus" onclick="newRecord('Contacts')" aria-label="New contact">+</button></div>
@@ -567,6 +571,7 @@
   <button onclick="addGo('income')"><span class="i">€</span>Income</button>
   <button onclick="addGo('expense')"><span class="i">−</span>Expense</button>
   <button onclick="addGo('gig')"><span class="i">▦</span>Gig</button>
+  <button onclick="addGo('project')"><span class="i">◆</span>Project</button>
   <button onclick="addGo('release')"><span class="i">◎</span>Release</button>
   <button onclick="addGo('demo')"><span class="i">♪</span>Song / demo</button>
   <button onclick="addGo('artist')"><span class="i">☺</span>Artist</button>
@@ -586,7 +591,7 @@
   var currentGigRow = null, gigMoneyOpen = false;
   var MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
   var desktop = window.matchMedia('(min-width:900px)').matches;
-  var SINGULAR = { Gigs: 'gig', Tracks: 'song', Releases: 'release', Splits: 'split', Contacts: 'contact', Tracklists: 'tracklist entry', Artists: 'artist', Credits: 'credit', Labels: 'label' };
+  var SINGULAR = { Gigs: 'gig', Tracks: 'song', Releases: 'release', Splits: 'split', Contacts: 'contact', Tracklists: 'tracklist entry', Artists: 'artist', Credits: 'credit', Labels: 'label', Projects: 'project' };
 
   /* ---------- small helpers ---------- */
   // Amounts always with 2 decimals; charts use whole euros with no separators.
@@ -762,12 +767,13 @@
 
   /* ---------- name checks on gigs, releases and songs ---------- */
   // Same idea as splits and credits: a name that looks like a typo of a known one must be fixed or confirmed as new.
-  var CHK = { Gigs: { 'With': 'artist', 'Promoter': 'contact', 'Venue contact': 'contact' }, Releases: { 'Artist': 'artist', 'Label': 'label' }, Tracks: { 'Artist': 'artist', 'Remix by': 'artist' } };
+  var CHK = { Gigs: { 'With': 'artist', 'Promoter': 'contact', 'Venue contact': 'contact' }, Releases: { 'Artist': 'artist', 'Label': 'label' }, Tracks: { 'Artist': 'artist', 'Remix by': 'artist' }, Projects: { 'Partner': 'partner' } };
   var CHK_NEW = {}; // names confirmed as new this session: kind|name
-  var CHK_TAB = { artist: 'Artists', contact: 'Contacts', label: 'Labels' };
+  var CHK_TAB = { artist: 'Artists', contact: 'Contacts', label: 'Labels', partner: 'the Sheet' };
   function chkPool(kind) {
     if (kind === 'artist') return colVals('Artists', 'Artist').concat(['PALLADIAN']);
     if (kind === 'contact') return colVals('Contacts', 'Name');
+    if (kind === 'partner') return uniq(colVals('Contacts', 'Name').concat(colVals('Artists', 'Artist'), colVals('Labels', 'Label')));
     return uniq(colVals('Labels', 'Label').concat(relT() ? colVals('Releases', 'Label') : []));
   }
   function chkNames(kind, v) { return kind === 'artist' ? people(v) : [String(v == null ? '' : v).trim()].filter(Boolean); }
@@ -857,7 +863,7 @@
   }
 
   /* ---------- navigation ---------- */
-  var VIEWS = ['home', 'money', 'new', 'gigs', 'gig', 'music', 'side', 'rec', 'balance', 'todo', 'entry', 'contacts'];
+  var VIEWS = ['home', 'money', 'new', 'gigs', 'gig', 'music', 'side', 'rec', 'balance', 'todo', 'entry', 'contacts', 'projects', 'proj'];
   function show(v) {
     var leaving = view;
     if (D && v !== leaving) {
@@ -870,7 +876,7 @@
     VIEWS.forEach(function (x) { document.getElementById('v-' + x).classList.toggle('hidden', x !== v); });
     if (desktop && v === 'money') { document.getElementById('v-new').classList.toggle('hidden', MS !== 'form'); }
     if (v !== 'money' && v !== 'new' && v !== 'entry') MS = null;
-    var navKey = v === 'balance' ? 'money' : v === 'entry' ? 'money' : v === 'todo' || v === 'contacts' ? 'home' : v === 'gig' ? 'gigs' : v === 'side' ? 'music' : v === 'rec' ? (recBack === 'side' ? 'music' : recBack) : v === 'new' ? 'money' : v;
+    var navKey = v === 'balance' ? 'money' : v === 'entry' ? 'money' : v === 'todo' || v === 'contacts' || v === 'projects' || v === 'proj' ? 'home' : v === 'gig' ? 'gigs' : v === 'side' ? 'music' : v === 'rec' ? (recBack === 'side' ? 'music' : recBack) : v === 'new' ? 'money' : v;
     if (navKey === 'music' && typeof MU !== 'undefined' && ((MU.tab === 'artists' && !MU.filter) || (MU.filter && MU.filter.type === 'artist'))) navKey = 'artists';
     document.querySelectorAll('nav.tab button[data-v]').forEach(function (b) { b.classList.toggle('on', b.dataset.v === navKey); });
     if (navKey !== 'music' && typeof MU !== 'undefined') MU.navClosed = false;
@@ -878,7 +884,7 @@
     if (typeof markSubnav === 'function') markSubnav();
     var page = document.getElementById('v-' + v);
     if (page && leaving !== v) { page.classList.remove('fade'); void page.offsetWidth; page.classList.add('fade'); }
-    if (D) { if (v === 'gig') renderGig(); else if (v === 'music') renderMusic(); else if (v === 'side') renderSide(); else if (v === 'todo') renderTodo(); else if (v === 'contacts') renderContacts(); else if (v === 'entry') renderEntry(); else if (v === 'gigs') renderGigs(); else if (v === 'money') renderMoney(); animIn(page); }
+    if (D) { if (v === 'gig') renderGig(); else if (v === 'music') renderMusic(); else if (v === 'side') renderSide(); else if (v === 'todo') renderTodo(); else if (v === 'contacts') renderContacts(); else if (v === 'projects') renderProjects(); else if (v === 'proj') renderProj(); else if (v === 'entry') renderEntry(); else if (v === 'gigs') renderGigs(); else if (v === 'money') renderMoney(); animIn(page); }
     window.scrollTo(0, 0);
     navPush();
   }
@@ -967,6 +973,7 @@
     if (k === 'artist') return addRec('Artists');
     if (k === 'contact') return newRecord('Contacts');
     if (k === 'label') return addRec('Labels');
+    if (k === 'project') return newRecord('Projects');
   }
   function openNew(related) {
     resetForm();
@@ -992,7 +999,7 @@
   var NAV = { replace: false, restoring: false, waiting: false, last: '' };
   var GH = (window.google && google.script && google.script.history) ? google.script.history : null;
   function navState() {
-    return { v: view, tab: MU.tab, filter: MU.filter, prevTab: MU.prevTab, side: sideStack.slice(), gig: currentGigRow,
+    return { v: view, tab: MU.tab, filter: MU.filter, prevTab: MU.prevTab, side: sideStack.slice(), gig: currentGigRow, proj: currentProjRow,
              rec: (view === 'rec' && R) ? { table: R.table, row: R.row, back: recBack } : null, back: prevView, todo: TD, ms: MS, mf: filter, gf: gigFilter };
   }
   function navPush() {
@@ -1023,7 +1030,7 @@
     NAV.restoring = true;
     try {
       MU.tab = st.tab || 'overview'; MU.filter = st.filter || null; MU.prevTab = st.prevTab || 'disco';
-      sideStack = st.side || []; currentGigRow = st.gig; TD = st.todo || TD; EI = null; MS = st.ms === undefined ? MS : st.ms; if (st.mf) { filter = st.mf; setSeg('m-filter', 'f', filter); } if (st.gf) { gigFilter = st.gf; setSeg('g-filter', 'f', gigFilter); } prevView = st.back || prevView;
+      sideStack = st.side || []; currentGigRow = st.gig; currentProjRow = st.proj; TD = st.todo || TD; EI = null; MS = st.ms === undefined ? MS : st.ms; if (st.mf) { filter = st.mf; setSeg('m-filter', 'f', filter); } if (st.gf) { gigFilter = st.gf; setSeg('g-filter', 'f', gigFilter); } prevView = st.back || prevView;
       if (st.v === 'rec' && st.rec) {
         var t = T(st.rec.table), rec = t && st.rec.row ? t.rows.filter(function (r) { return r.row === st.rec.row; })[0] : null;
         if (st.rec.row && !rec) show(st.rec.back || 'home'); else openRecordForm(st.rec.table, rec, st.rec.back);
@@ -1211,7 +1218,7 @@
     if (c.type === 'bool') return '<input type="checkbox" class="ei ecb" id="' + id + '"' + (v ? ' checked' : '') + '>';
     if (c.fmt === 'euro') return '<input class="' + k + '" inputmode="decimal" placeholder="0,00" id="' + id + '" value="' + (v === '' || isNaN(Number(v)) ? esc(v) : amt2(v)) + '">';
     if (c.type === 'number') return '<input class="' + k + '" inputmode="decimal" id="' + id + '" value="' + esc(v) + '">';
-    if (OPEN_LIST[c.name] && (c.options || ROLE_FOR[c.name])) return '<input class="' + k + '" list="' + id + '-dl" id="' + id + '" placeholder="' + esc(openPh(c)) + '" value="' + esc(v) + '"><datalist id="' + id + '-dl">' + openOptions(c).map(function (o) { return '<option value="' + esc(o) + '">'; }).join('') + '</datalist>';
+    if (OPEN_LIST[c.name] && (c.options || ROLE_FOR[c.name] || c.name === 'Partner')) return '<input class="' + k + '" list="' + id + '-dl" id="' + id + '" placeholder="' + esc(openPh(c)) + '" value="' + esc(v) + '"><datalist id="' + id + '-dl">' + openOptions(c).map(function (o) { return '<option value="' + esc(o) + '">'; }).join('') + '</datalist>';
     if (c.options) { var o = c.options.slice(); if (v !== '' && o.indexOf(String(v)) < 0) o.push(String(v)); return '<select class="' + k + '" id="' + id + '"><option value="">—</option>' + o.map(function (x) { return '<option' + (String(v) === x ? ' selected' : '') + '>' + esc(x) + '</option>'; }).join('') + '</select>'; }
     if (/notes/i.test(col)) return '<textarea class="' + k + '" id="' + id + '">' + esc(v) + '</textarea>';
     var type = c.type === 'date' ? 'date' : /link|url/i.test(col) ? 'url' : 'text';
@@ -1382,6 +1389,84 @@
       '</div>' + (first ? '<div class="s13 muted">Top song on Spotify: <span style="color:var(--text)">' + esc(first.replace(/\s+\d+$/, '')) + '</span> · popularity ' + esc((first.match(/(\d+)$/) || ['', ''])[1]) + '</div>' : '') + '</div>';
   }
   // Home: one grid of matching cards. Desktop = 3 columns, phone = one column in a useful order.
+
+  /* ---------- projects: brand deals, syncs, commissions… ---------- */
+  var PROJ_STATUS = ['Lead', 'Negotiation', 'Agreed', 'In progress', 'Delivered', 'Invoiced', 'Paid', 'Lost'];
+  var PROJ_TAG = { Agreed: 'blue', 'In progress': 'blue', Delivered: 'pink', Invoiced: 'pink', Paid: 'blue', Lost: 'warn' };
+  var currentProjRow = null, projFilter = 'Active';
+  function projT() { return T('Projects'); }
+  function projRow(name) { var p = projT(); return p ? p.rows.filter(function (r) { return String(val(p, r, 'Project')).trim() === String(name).trim(); })[0] : null; }
+  function projActive(p, r) { return !/^(paid|lost)$/i.test(String(val(p, r, 'Status') || '')); }
+  function projMoney(name) {
+    var e = D.rows.filter(function (x) { return x.related === 'Project: ' + name; });
+    var inc = e.filter(function (x) { return x.type === 'Income'; }).reduce(function (s, x) { return s + total(x); }, 0);
+    var out = e.filter(function (x) { return x.type === 'Expense'; }).reduce(function (s, x) { return s + total(x); }, 0);
+    return { entries: e, inc: inc, out: out };
+  }
+  function projSort(p) { return function (a, b) {
+    var da = String(val(p, a, 'Deadline') || '9999'), db = String(val(p, b, 'Deadline') || '9999');
+    return PROJ_STATUS.indexOf(val(p, a, 'Status')) - PROJ_STATUS.indexOf(val(p, b, 'Status')) || (da < db ? -1 : da > db ? 1 : 0); }; }
+  function projItem(p, r) {
+    var st = String(val(p, r, 'Status') || ''), dl = String(val(p, r, 'Deadline') || ''), fee = val(p, r, 'Fee (€)');
+    var late = dl && dl < today() && projActive(p, r) && !/^(delivered|invoiced)$/i.test(st);
+    var sub = [val(p, r, 'Partner'), val(p, r, 'Type'), dl ? (late ? 'was due ' : 'due ') + shortDate(dl) : ''].filter(Boolean).join(' · ');
+    return '<div class="item" onclick="openProj(' + r.row + ')"><div class="av" style="background:var(--pinkT);color:var(--pink)">◆</div>' +
+      '<div class="grow"><div class="title">' + esc(val(p, r, 'Project')) + '</div><div class="small ' + (late ? '' : 'muted') + '"' + (late ? ' style="color:#FFB4A8"' : '') + '>' + esc(sub) + '</div></div>' +
+      '<div style="text-align:right">' + (st ? '<span class="tag ' + (PROJ_TAG[st] || '') + '">' + esc(st) + '</span>' : '') + (fee !== '' && fee != null ? '<div class="small muted" style="margin-top:4px">' + eur(fee) + '</div>' : '') + '</div></div>';
+  }
+  function projectsCard() {
+    var p = projT(); if (!p) return '';
+    var act = p.rows.filter(function (r) { return projActive(p, r); }).sort(function (a, b) {
+      var da = String(val(p, a, 'Deadline') || '9999'), db = String(val(p, b, 'Deadline') || '9999'); return da < db ? -1 : da > db ? 1 : 0; });
+    var owed = p.rows.filter(function (r) { return /^(delivered|invoiced)$/i.test(String(val(p, r, 'Status'))); });
+    var owedSum = owed.reduce(function (s, r) { var f = Number(val(p, r, 'Fee (€)')) || 0; return s + Math.max(0, f - projMoney(val(p, r, 'Project')).inc); }, 0);
+    return '<div class="card hcard h-proj">' + cardHead('Projects', 'All projects', 'projFilter=\'Active\';show(\'projects\')') +
+      (act.length ? '<div class="s13 muted" style="margin-bottom:6px">' + act.length + ' active' + (owed.length ? ' · ' + eur(owedSum) + ' waiting to be paid' : '') + '</div><div class="list">' + act.slice(0, 4).map(function (r) { return projItem(p, r); }).join('') + '</div>' +
+        (act.length > 4 ? '<a href="#" class="s13" onclick="projFilter=\'Active\';show(\'projects\');return false">+' + (act.length - 4) + ' more</a>' : '')
+        : '<div class="s13 muted">No active projects. <a href="#" onclick="newRecord(\'Projects\');return false">+ New project</a></div>') + '</div>';
+  }
+  function renderProjects() {
+    var el = $('v-projects'), p = projT(); if (!el) return;
+    var head = '<div class="row" style="justify-content:flex-start"><button type="button" class="iconbtn" onclick="goBack()" aria-label="Back">‹</button><h1 class="grow">Projects</h1><button class="iconbtn plus" onclick="newRecord(\'Projects\')" aria-label="New project">+</button></div>';
+    if (!p) { el.innerHTML = head + '<div class="s13 muted">The Projects tab isn\'t in the Sheet yet.</div>'; return; }
+    var seg = '<div class="seg"><button class="' + (projFilter === 'Active' ? 'on' : '') + '" onclick="projFilter=\'Active\';renderProjects()">Active</button><button class="' + (projFilter === 'All' ? 'on' : '') + '" onclick="projFilter=\'All\';renderProjects()">All</button></div>';
+    var rows = p.rows.filter(function (r) { return projFilter === 'All' || projActive(p, r); }).sort(projSort(p)), body = '', last = null;
+    rows.forEach(function (r) { var st = String(val(p, r, 'Status') || 'No status'); if (st !== last) { body += (last === null ? '' : '</div>') + '<h2 style="margin-top:10px">' + esc(st) + '</h2><div class="list">'; last = st; } body += projItem(p, r); });
+    if (last !== null) body += '</div>';
+    el.innerHTML = head + seg + (body || '<div class="s13 muted">' + (projFilter === 'Active' ? 'No active projects.' : 'No projects yet.') + ' <a href="#" onclick="newRecord(\'Projects\');return false">+ New project</a></div>');
+  }
+  function openProj(row) { currentProjRow = row; show('proj'); }
+  function renderProj() {
+    var el = $('v-proj'), p = projT(), r = p && p.rows.filter(function (x) { return x.row === currentProjRow; })[0];
+    if (!r) { el.innerHTML = '<div class="row" style="justify-content:flex-start"><button class="iconbtn" onclick="goBack()" aria-label="Back">‹</button></div><div class="muted">This project is no longer in the Sheet.</div>'; return; }
+    var name = String(val(p, r, 'Project')), st = String(val(p, r, 'Status') || ''), fee = Number(val(p, r, 'Fee (€)')) || 0, m = projMoney(name);
+    var dk = function (label, v) { return v === '' || v == null ? '' : '<div class="kv"><span>' + label + '</span><span style="color:var(--text);text-align:right">' + v + '</span></div>'; };
+    var partner = String(val(p, r, 'Partner') || ''), link = val(p, r, 'Contract link');
+    var pLink = partner ? (artistRec(partner) ? '<span class="lnk" data-go="artist" data-k="' + esc(partner) + '">' + esc(partner) + '</span>' : esc(partner)) : '';
+    var next = val(p, r, 'Next step'), dl = val(p, r, 'Deadline'), rel = 'Project: ' + name;
+    var line = function (x) { return '<div class="kv" style="cursor:pointer" onclick="openEntry(' + x.row + ')"><span style="color:var(--text)">' + esc(x.desc || x.cat) + ' <span class="small muted">' + esc(shortDate(x.date)) + '</span></span><span class="' + (x.type === 'Income' ? 'in' : 'out') + '" style="font-weight:600">' + (x.type === 'Income' ? '+' : '-') + eur(total(x)) + '</span></div>'; };
+    el.innerHTML = '<div class="row" style="justify-content:flex-start"><button class="iconbtn" onclick="goBack()" aria-label="Back">‹</button>' +
+        '<div class="grow"><div class="eyebrow">PROJECT' + (val(p, r, 'Type') ? ' · ' + esc(String(val(p, r, 'Type')).toUpperCase()) : '') + '</div><h1 style="margin:0">' + esc(name) + '</h1></div>' +
+        (st ? '<span class="tag ' + (PROJ_TAG[st] || '') + '">' + esc(st) + '</span>' : '') + '<a href="#" class="elink" style="margin-left:12px" onclick="editRecord(\'Projects\',' + r.row + ',\'proj\');return false">Edit</a></div>' +
+      (next ? '<div class="card" style="border-color:var(--pink)"><div class="small muted">Next step</div><div style="margin-top:4px">' + esc(next) + '</div></div>' : '') +
+      '<div class="kpis kpis4">' +
+        '<div class="kpi"><div class="small muted">Fee</div><div class="num">' + (fee ? eur(fee) : '—') + '</div></div>' +
+        '<div class="kpi"><div class="small muted">Received</div><div class="num in">' + eur(m.inc) + '</div></div>' +
+        '<div class="kpi"><div class="small muted">Still to receive</div><div class="num">' + eur(Math.max(0, fee - m.inc)) + '</div></div>' +
+        '<div class="kpi"><div class="small muted">Costs</div><div class="num out">' + (m.out ? '-' : '') + eur(m.out) + '</div></div></div>' +
+      '<div class="card stack" style="gap:2px"><h2 style="margin-bottom:6px">Details</h2>' +
+        dk('Partner', pLink) + dk('Start', val(p, r, 'Start date') ? esc(fmtDate(String(val(p, r, 'Start date')))) : '') + dk('Deadline', dl ? esc(fmtDate(String(dl))) : '') +
+        dk('Deliverables', esc(val(p, r, 'Deliverables'))) + dk('Contract', link ? '<a href="' + esc(link) + '" target="_blank" rel="noopener">Open ↗</a>' : '') + dk('Notes', esc(val(p, r, 'Notes'))) + '</div>' +
+      '<div class="card stack" style="gap:2px"><div class="hhead"><h2>Money</h2><span class="row" style="gap:14px"><a href="#" data-r="' + esc(rel) + '" onclick="openNewIncome(this.dataset.r);return false">+ Income</a><a href="#" data-r="' + esc(rel) + '" onclick="openNew(this.dataset.r);return false">+ Cost</a></span></div>' +
+        (m.entries.length ? sorted(m.entries).map(line).join('') : '<div class="s13 muted">Nothing linked yet. Income and costs with "Related to" set to this project show here.</div>') + '</div>';
+  }
+  // Artist / label pages: projects with them as the partner.
+  function projectsWithHtml(name) {
+    var p = projT(); if (!p) return '';
+    var rows = p.rows.filter(function (r) { return norm(val(p, r, 'Partner')) === norm(name); }).sort(projSort(p));
+    if (!rows.length) return '';
+    return '<div class="row" style="margin-top:8px"><h2>Projects</h2><span class="s13 muted" style="margin-right:auto;margin-left:10px">' + rows.length + '</span></div><div class="list">' + rows.map(function (r) { return projItem(p, r); }).join('') + '</div>';
+  }
   // Home: Contacts card, a count by role and a way into the full list.
   function contactsCard() {
     var c = T('Contacts'); if (!c) return '';
@@ -1447,7 +1532,7 @@
       '<div class="hgrid">' +
         '<div class="h-stats">' + statsHtml() + '</div>' +
         upCard + '<div class="h-cal">' + calHtml(ev) + '</div>' + musicCard +
-        todoCard + moneyCard + contactsCard() +
+        todoCard + projectsCard() + moneyCard + contactsCard() +
       '</div>';
   }
 
@@ -2339,7 +2424,7 @@
         (function () { var keep = MU.layout, h; if (f.type === 'artist') MU.layout = 'list';
           h = '<div class="stack" style="gap:' + (MU.layout === 'detailed' ? 12 : 2) + 'px">' + (rows.map(releaseItem).join('') || '<div class="muted s13">No releases.</div>') + '</div>';
           MU.layout = keep; return h; })()) +
-        (f.type === 'artist' ? gigsWithHtml(f.name) : '');
+        (f.type === 'artist' ? gigsWithHtml(f.name) : '') + projectsWithHtml(f.name);
     } else if (MU.tab === 'overview') {
       html = '<div class="row"><h1>Music</h1>' + (desktop ? '<button class="iconbtn plus" onclick="newDemo()" aria-label="New demo">+</button>' : '') + '</div>' + musicTabs() + overviewHtml();
     } else if (MU.tab === 'disco') {
@@ -2792,15 +2877,16 @@
   });
 
   /* ---------- generic editor ---------- */
-  var OPEN_LIST = { 'Label': 1, 'Contact': 1, 'Promoter': 1, 'Venue contact': 1 };
+  var OPEN_LIST = { 'Label': 1, 'Contact': 1, 'Promoter': 1, 'Venue contact': 1, 'Partner': 1 };
   // Gig contact fields only suggest people with a fitting role; a new name typed there is added to Contacts on save.
   var ROLE_FOR = { 'Promoter': ['Promoter', 'Booker'], 'Venue contact': ['Venue manager', 'Promoter', 'Booker'] };
   function openOptions(c) {
+    if (c.name === 'Partner') return chkPool('partner').filter(function (n) { return n && n !== 'PALLADIAN'; }).sort();
     var roles = ROLE_FOR[c.name]; if (!roles) return c.options || [];
     var ct = T('Contacts'); if (!ct) return c.options || [];
     return ct.rows.filter(function (r) { return roles.indexOf(String(val(ct, r, 'Role'))) > -1; }).map(function (r) { return String(val(ct, r, 'Name')); }).filter(Boolean).sort();
   }
-  function openPh(c) { return ROLE_FOR[c.name] ? 'Type a name (new ones are added to Contacts)' : ''; }
+  function openPh(c) { if (c.name === 'Partner') return 'Brand, label, artist or person'; return ROLE_FOR[c.name] ? 'Type a name (new ones are added to Contacts)' : ''; }
   function fieldHtml(c, i, v, prefix) {
     var id = (prefix || 'rf-') + i, label = esc(c.name === 'Track' ? 'Song' : c.name);
     if (OPEN_LIST[c.name] && (c.options || ROLE_FOR[c.name])) return '<label class="f"><span>' + label + '</span><input class="inp" list="' + id + '-dl" id="' + id + '" placeholder="' + esc(openPh(c)) + '" value="' + esc(v == null ? '' : v) + '"><datalist id="' + id + '-dl">' + openOptions(c).map(function (o) { return '<option value="' + esc(o) + '">'; }).join('') + '</datalist></label>';
@@ -2982,6 +3068,7 @@
     var rel = r.related, relHtml = esc(rel);
     var gm = /^Gig: /.test(rel) && T('Gigs') ? T('Gigs').rows.filter(function (g) { return 'Gig: ' + gigLabel(T('Gigs'), g) === rel; })[0] : null;
     if (gm) relHtml = '<a href="#" onclick="openGig(' + gm.row + ');return false">' + esc(rel.replace(/^Gig: /, '')) + '</a>';
+    else if (/^Project: /.test(rel) && projRow(rel.replace(/^Project: /, ''))) relHtml = '<a href="#" onclick="openProj(' + projRow(rel.replace(/^Project: /, '')).row + ');return false">' + esc(rel.replace(/^Project: /, '')) + '</a>';
     else if (/^(Track|Release): /.test(rel)) relHtml = '<span class="lnk" data-go="' + (/^Track/.test(rel) ? 'trk' : 'rel') + '" data-k="' + esc(rel.replace(/^(Track|Release): /, '')) + '">' + esc(rel.replace(/^(Track|Release): /, '')) + '</span>';
     var who = set ? (r.salvo > 0 ? 'Salvo → Gabri' : 'Gabri → Salvo') : '';
     return '<div class="stack fade" style="gap:14px">' +
