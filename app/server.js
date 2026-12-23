@@ -432,6 +432,11 @@ function recordNames_(name, values) {
       return h !== undefined && last > 1 && sh.getRange(2, h + 1, last - 1, 1).getValues().some(function (r) { return String(r[0]).trim().toLowerCase() === n.toLowerCase(); }); } catch (e) { return false; } };
     if (n && !known('Artists', 'Artist') && !known('Companies', 'Company') && !known('Contacts', 'Name')) add.push({ tab: 'Companies', name: n, type: values.Type === 'Brand deal' ? 'Brand' : '', note: 'Added from the project ' + (values.Project || '') });
   }
+  // A person linked in Roles is a real person: make sure they're in Contacts.
+  if (name === 'Roles' && values.Person) {
+    const r = String(values.Role || ''), map = { Member: 'Artist', Performer: 'Performer', Manager: 'Manager', 'Label manager': 'Label manager', Promoter: 'Promoter', Booker: 'Booker', Engineer: 'Engineer' };
+    add.push({ tab: 'Contacts', name: values.Person, role: map[r] || '', note: 'Added from Roles (' + r + (values.At ? ' · ' + values.At : '') + ')' });
+  }
   if (add.length) addNames_(add);
 }
 

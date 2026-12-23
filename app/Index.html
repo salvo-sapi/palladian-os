@@ -477,8 +477,8 @@
 
   <!-- CONTACTS (from Home) -->
   <section id="v-contacts" class="stack hidden">
-    <div class="row" style="justify-content:flex-start"><button type="button" class="iconbtn" onclick="goBack()" aria-label="Back">‹</button><h1 class="grow">Contacts</h1><button class="iconbtn plus" onclick="newRecord('Contacts')" aria-label="New contact">+</button></div>
-    <div class="seg" id="c-seg"><button class="on" data-t="people" onclick="CTAB='people';renderContacts()">People</button><button data-t="companies" onclick="CTAB='companies';renderContacts()">Companies</button></div>
+    <div class="row"><h1 class="grow">Contacts</h1><button class="iconbtn plus" onclick="newRecord(CTAB === 'companies' ? 'Companies' : 'Contacts')" aria-label="New contact">+</button></div>
+    <div id="c-seg"></div>
     <label class="search"><span>⌕</span><input type="search" id="c-q" placeholder="Search names, roles, companies, cities" autocomplete="off" oninput="renderContacts()"></label>
     <div id="g-contacts" class="list"></div>
   </section>
@@ -564,7 +564,12 @@
     <button data-sub="labels">Labels</button>
     <button data-sub="demos">Demos</button>
   </div>
-  <button data-v="artists"><span class="ic">☺</span>Artists</button>
+  <button data-v="artists"><span class="ic">☺</span>Contacts<span class="chev">›</span></button>
+  <div class="subnav desk" id="co-subnav">
+    <button data-sub="people">People</button>
+    <button data-sub="artists">Artists</button>
+    <button data-sub="companies">Companies</button>
+  </div>
 </nav>
 <div id="addm" onclick="if(event.target===this)addMenu(false)"><div class="sheet"><h3>Add…</h3>
   <button onclick="addGo('income')"><span class="i">€</span>Income</button>
@@ -878,7 +883,7 @@
     VIEWS.forEach(function (x) { document.getElementById('v-' + x).classList.toggle('hidden', x !== v); });
     if (desktop && v === 'money') { document.getElementById('v-new').classList.toggle('hidden', MS !== 'form'); }
     if (v !== 'money' && v !== 'new' && v !== 'entry') MS = null;
-    var navKey = v === 'balance' ? 'money' : v === 'entry' ? 'money' : v === 'company' || v === 'person' ? (window.LASTNAV || 'home') : v === 'todo' || v === 'contacts' || v === 'projects' || v === 'proj' ? 'home' : v === 'gig' ? 'gigs' : v === 'side' ? 'music' : v === 'rec' ? (recBack === 'side' ? 'music' : recBack) : v === 'new' ? 'money' : v;
+    var navKey = v === 'balance' ? 'money' : v === 'entry' ? 'money' : v === 'company' || v === 'person' ? (window.LASTNAV || 'home') : v === 'contacts' ? 'artists' : v === 'todo' || v === 'projects' || v === 'proj' ? 'home' : v === 'gig' ? 'gigs' : v === 'side' ? 'music' : v === 'rec' ? (recBack === 'side' ? 'music' : recBack) : v === 'new' ? 'money' : v;
     if (navKey === 'music' && typeof MU !== 'undefined' && ((MU.tab === 'artists' && !MU.filter) || (MU.filter && MU.filter.type === 'artist'))) navKey = 'artists';
     if (v !== 'company' && v !== 'person') window.LASTNAV = navKey;
     document.querySelectorAll('nav.tab button[data-v]').forEach(function (b) { b.classList.toggle('on', b.dataset.v === navKey); });
@@ -892,7 +897,7 @@
     navPush();
   }
   // Side menu: Money, Gigs and Music open their submenu; clicking the open section again folds it.
-  var SUBNAV = { money: 'mo-subnav', gigs: 'gi-subnav', music: 'mu-subnav' }, FOLD = {};
+  var SUBNAV = { money: 'mo-subnav', gigs: 'gi-subnav', music: 'mu-subnav', artists: 'co-subnav' }, FOLD = {};
   function navGroup(k) { return k === 'balance' ? 'money' : k; }
   function syncSubnavs(navKey) {
     var grp = navGroup(navKey);
@@ -909,6 +914,18 @@
     document.querySelectorAll('#mo-subnav button').forEach(function (b) { b.classList.toggle('on', b.dataset.sub === mo); });
     var gi = (view === 'gigs' || view === 'gig') ? (gigFilter === 'Past' ? 'past' : 'overview') : '';
     document.querySelectorAll('#gi-subnav button').forEach(function (b) { b.classList.toggle('on', b.dataset.sub === gi); });
+    var co = view === 'contacts' ? CTAB : (view === 'music' && typeof MU !== 'undefined' && MU.tab === 'artists' && !MU.filter) ? 'artists' : '';
+    document.querySelectorAll('#co-subnav button').forEach(function (b) { b.classList.toggle('on', b.dataset.sub === co); });
+  }
+  // Contacts section: People, Artists, Companies.
+  function coSub(k) {
+    if (k === 'artists') { sideStack = []; MU.tab = 'artists'; MU.filter = null; if (view === 'music') { renderMusicMain(); navPush(); markSubs(); } else show('music'); return; }
+    CTAB = k; var q = $('c-q'); if (q) q.value = '';
+    if (view === 'contacts') { renderContacts(); navPush(); markSubs(); } else show('contacts');
+  }
+  function coSeg() {
+    var cur = view === 'contacts' ? CTAB : 'artists';
+    return '<div class="seg mob">' + [['people', 'People'], ['artists', 'Artists'], ['companies', 'Companies']].map(function (x) { return '<button class="' + (cur === x[0] ? 'on' : '') + '" onclick="coSub(\'' + x[0] + '\')">' + x[1] + '</button>'; }).join('') + '</div>';
   }
   function setSeg(id, attr, val) { document.querySelectorAll('#' + id + ' button').forEach(function (x) { x.classList.toggle('on', x.dataset[attr] === val); }); }
   // Opening a page: bars grow from 0 and numbers count up to their value (skipped if the device asks for less motion).
@@ -950,17 +967,18 @@
   }
   document.querySelectorAll('#mo-subnav button').forEach(function (b) { b.onclick = function () { moneySub(b.dataset.sub); }; });
   document.querySelectorAll('#gi-subnav button').forEach(function (b) { b.onclick = function () { gigSub(b.dataset.sub); }; });
+  document.querySelectorAll('#co-subnav button').forEach(function (b) { b.onclick = function () { coSub(b.dataset.sub); }; });
   document.querySelectorAll('nav.tab button[data-v]').forEach(function (b) {
     b.onclick = function () {
       var g = b.dataset.v, sn = document.getElementById(SUBNAV[g] || '');
-      var cur = navGroup(view === 'side' ? 'music' : view === 'gig' ? 'gigs' : (view === 'entry' || view === 'new') ? 'money' : view);
+      var cur = navGroup(view === 'side' ? 'music' : view === 'gig' ? 'gigs' : (view === 'entry' || view === 'new') ? 'money' : view === 'contacts' || (view === 'music' && MU.tab === 'artists') ? 'artists' : view);
       // Section already open with its submenu: a click just folds the submenu away
       if (desktop && sn && cur === g && sn.classList.contains('open')) { if (g === 'music') MU.navClosed = true; FOLD[g] = true; sn.classList.remove('open'); b.classList.add('folded'); return; }
       FOLD[g] = false;
       if (g === 'music' && typeof MU !== 'undefined') { MU.navClosed = false; MU.tab = 'overview'; MU.filter = null; }
       if (g === 'money') { filter = 'All'; setSeg('m-filter', 'f', 'All'); MS = null; }
       if (g === 'gigs') { gigFilter = 'All'; setSeg('g-filter', 'f', 'All'); }
-      if (g === 'artists') { sideStack = []; MU.tab = 'artists'; MU.filter = null; if (view === 'music') { renderMusicMain(); show('music'); } else show('music'); return; }
+      if (g === 'artists') { FOLD.artists = false; return coSub('people'); }
       show(g);
     };
   });
@@ -1003,7 +1021,7 @@
   var NAV = { replace: false, restoring: false, waiting: false, last: '' };
   var GH = (window.google && google.script && google.script.history) ? google.script.history : null;
   function navState() {
-    return { v: view, tab: MU.tab, filter: MU.filter, prevTab: MU.prevTab, side: sideStack.slice(), gig: currentGigRow, proj: currentProjRow, co: CUR_CO, pe: CUR_PE,
+    return { v: view, tab: MU.tab, filter: MU.filter, prevTab: MU.prevTab, side: sideStack.slice(), gig: currentGigRow, proj: currentProjRow, co: CUR_CO, pe: CUR_PE, ct: CTAB,
              rec: (view === 'rec' && R) ? { table: R.table, row: R.row, back: recBack } : null, back: prevView, todo: TD, ms: MS, mf: filter, gf: gigFilter };
   }
   function navPush() {
@@ -1034,7 +1052,7 @@
     NAV.restoring = true;
     try {
       MU.tab = st.tab || 'overview'; MU.filter = st.filter || null; MU.prevTab = st.prevTab || 'disco';
-      sideStack = st.side || []; currentGigRow = st.gig; currentProjRow = st.proj; CUR_CO = st.co || CUR_CO; CUR_PE = st.pe || CUR_PE; TD = st.todo || TD; EI = null; MS = st.ms === undefined ? MS : st.ms; if (st.mf) { filter = st.mf; setSeg('m-filter', 'f', filter); } if (st.gf) { gigFilter = st.gf; setSeg('g-filter', 'f', gigFilter); } prevView = st.back || prevView;
+      sideStack = st.side || []; currentGigRow = st.gig; currentProjRow = st.proj; CUR_CO = st.co || CUR_CO; CUR_PE = st.pe || CUR_PE; CTAB = st.ct || CTAB; TD = st.todo || TD; EI = null; MS = st.ms === undefined ? MS : st.ms; if (st.mf) { filter = st.mf; setSeg('m-filter', 'f', filter); } if (st.gf) { gigFilter = st.gf; setSeg('g-filter', 'f', gigFilter); } prevView = st.back || prevView;
       if (st.v === 'rec' && st.rec) {
         var t = T(st.rec.table), rec = t && st.rec.row ? t.rows.filter(function (r) { return r.row === st.rec.row; })[0] : null;
         if (st.rec.row && !rec) show(st.rec.back || 'home'); else openRecordForm(st.rec.table, rec, st.rec.back);
@@ -1652,7 +1670,7 @@
       '<div class="hgrid">' +
         '<div class="h-stats">' + statsHtml() + '</div>' +
         upCard + '<div class="h-cal">' + calHtml(ev) + '</div>' + musicCard +
-        todoCard + projectsCard() + moneyCard + contactsCard() +
+        todoCard + projectsCard() + moneyCard +
       '</div>';
   }
 
@@ -1981,7 +1999,7 @@
     var c = T('Contacts'); if (!c) return;
     var el = document.getElementById('g-contacts'); if (!el) return;
     var q = norm(($('c-q') || {}).value);
-    document.querySelectorAll('#c-seg button').forEach(function (b) { b.classList.toggle('on', b.dataset.t === CTAB); });
+    $('c-seg').innerHTML = coSeg();
     if (CTAB === 'companies') {
       var co = coT(), list = co ? co.rows.filter(function (r) { return !q || norm([val(co, r, 'Company'), val(co, r, 'Also known as'), val(co, r, 'Legal name'), val(co, r, 'Type'), val(co, r, 'City')].join(' ')).indexOf(q) > -1; })
         .sort(function (a, b) { return String(val(co, a, 'Company')).localeCompare(String(val(co, b, 'Company'))); }) : [];
@@ -1994,7 +2012,7 @@
     rows = rows.filter(function (r) { return !companyRec(val(c, r, 'Name')) && (!q || norm([val(c, r, 'Name'), val(c, r, 'Role'), val(c, r, 'Company / venue'), val(c, r, 'City')].join(' ')).indexOf(q) > -1); });
     var R = T('Roles');
     el.innerHTML = rows.map(function (r) {
-      var n = String(val(c, r, 'Name')), at = rolesWhere('Person', n).map(function (x) { return (val(R, x, 'Role') === 'Member' ? '' : val(R, x, 'Role') + ' at ') + val(R, x, 'At'); });
+      var n = String(val(c, r, 'Name')), cr0 = String(val(c, r, 'Role') || ''), at = rolesWhere('Person', n).map(function (x) { var ro = String(val(R, x, 'Role')); return (ro === 'Member' || ro === cr0 ? '' : ro + ' at ') + val(R, x, 'At'); });
       return contactRow(n, [val(c, r, 'Role')].concat(at.length ? at : [val(c, r, 'Company / venue')], [val(c, r, 'City')]).filter(Boolean).join(' · '), r).replace(/onclick="editRecord\('Contacts',\d+,'[a-z]*'\)"/, 'data-go="person" data-k="' + esc(n) + '"');
     }).join('') || '<div class="muted s13">' + (q ? 'No contacts found.' : 'No contacts yet.') + '</div>';
   }
@@ -2568,7 +2586,7 @@
     } else if (MU.tab === 'songs') {
       html = '<h1>Discography</h1>' + musicTabs() + searchBox('songs', 'Search songs, artists, composers, labels, ISRC') + '<div id="mu-results">' + songsTableHtml() + '</div>';
     } else if (MU.tab === 'artists') {
-      html = '<div class="row"><h1>Artists</h1>' + (desktop ? '<button class="iconbtn plus" onclick="addRec(\'Artists\')" aria-label="New artist">+</button>' : '') + '</div>' +
+      html = '<div class="row"><h1>Contacts</h1><button class="iconbtn plus" onclick="addRec(\'Artists\')" aria-label="New artist">+</button></div>' + coSeg() +
         '<div class="seg" id="ar-role" style="width:auto;overflow-x:auto">' + [['All', 'All'], ['Collaborator', 'Collabs'], ['Remixer', 'Remixers'], ['Remixed by us', 'Our remixes'], ['Played with', 'Played with']].map(function (k) { return '<button style="flex:1 0 auto;padding:0 12px;white-space:nowrap" class="' + (ARF === k[0] ? 'on' : '') + '" data-r="' + k[0] + '" onclick="arRole(this)">' + k[1] + '</button>'; }).join('') + '</div>' +
         searchBox('artists', 'Search artists or real names') + '<div id="mu-results">' + artistsListHtml() + '</div>';
     } else if (MU.tab === 'collabs') {
