@@ -249,6 +249,17 @@
   .mven{width:200px;flex:0 0 200px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--soft);font-size:14px;padding:0 12px}
   .item.mhead{cursor:default;padding-top:4px;padding-bottom:4px}
   .seg.mini{width:auto;padding:3px;flex:0 0 auto}.seg.mini button{padding:5px 10px;font-size:12px;min-height:0;height:auto}
+  #peek{position:fixed;inset:0;z-index:160;display:flex;align-items:flex-end;justify-content:center;background:rgba(6,7,9,.6);opacity:0;pointer-events:none;transition:opacity .15s}
+  #peek.on{opacity:1;pointer-events:auto}
+  #peek .pk{background:#1A1C21;border:1px solid var(--line);border-radius:20px 20px 0 0;width:100%;max-width:460px;max-height:85vh;overflow-y:auto;padding:18px 18px calc(18px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:12px}
+  #peek .pk-top{display:flex;gap:12px;align-items:flex-start}
+  #peek .pk-t{font-family:Montserrat,sans-serif;font-size:20px;font-weight:700;line-height:1.2;margin:2px 0}
+  #peek .art.pkart{width:64px;height:64px;border-radius:12px;flex:0 0 64px;font-size:24px}
+  #peek .pk-rows .kv{padding:7px 0}
+  #peek .pk-open{align-self:stretch;text-align:center;justify-content:center}
+  body.peekopen{overflow:hidden}
+  @media (min-width:900px){ #peek{align-items:center} #peek .pk{border-radius:20px;padding:20px} }
+  @media (min-width:900px){ #v-side > .stack{max-width:860px} #v-side .art{max-width:280px;max-height:280px} }
   #busy{position:fixed;inset:0;z-index:200;display:flex;align-items:center;justify-content:center;background:rgba(6,7,9,.35);opacity:0;pointer-events:none;transition:opacity .15s}
   #busy.on{opacity:1;pointer-events:auto}
   .busycard{display:flex;align-items:center;gap:12px;background:var(--card,#1E2026);border:1px solid var(--line);border-radius:14px;padding:14px 20px;font-weight:600;box-shadow:0 18px 50px rgba(0,0,0,.45)}
@@ -1093,7 +1104,7 @@
     var parts = [desktop ? '' : r.vendor, r.cat + (r.sub ? ' · ' + r.sub : ''), r.related.replace(/^(Gig|Track|Release|Project): /, ''), who].filter(Boolean);
     return '<div class="item' + (MS && MS.row === r.row && desktop ? ' sel' : '') + '" onclick="openEntry(' + r.row + ')"><div class="dot" style="background:' + (inc ? 'var(--pinkT)' : 'var(--blueT)') + ';color:' + (inc ? 'var(--pink)' : 'var(--blue)') + '">' + (inc ? '↓' : '↑') + '</div>' +
       '<div class="grow"><div class="title">' + esc(r.desc || r.cat) + '</div><div class="small muted">' + esc(parts.join(' · ')) + '</div></div>' +
-      (desktop ? '<div class="mven" onclick="var t=event.target.closest(\'[data-go]\');if(t){event.stopPropagation();openByGo(t.dataset.go,t.dataset.k)}">' + (r.vendor ? nameLink(r.vendor, 'company') : '—') + '</div>' : '') +
+      (desktop ? '<div class="mven" onclick="var t=event.target.closest(\'[data-go]\');if(t){event.stopPropagation();peek(t.dataset.go,t.dataset.k)}">' + (r.vendor ? nameLink(r.vendor, 'company') : '—') + '</div>' : '') +
       '<div style="min-width:110px"><div class="amt ' + (inc ? 'in' : 'out') + '">' + (inc ? '+' : '-') + eur(total(r)) + '</div><div class="small muted" style="text-align:right">' + dateY(r.date) + '</div></div></div>';
   }
   function dateY(iso) { return shortDate(iso); }
@@ -1463,7 +1474,8 @@
     if (last !== null) body += '</div>';
     el.innerHTML = head + seg + (body || '<div class="s13 muted">' + (projFilter === 'Active' ? 'No active projects.' : 'No projects yet.') + ' <a href="#" onclick="newRecord(\'Projects\');return false">+ New project</a></div>');
   }
-  function openProj(row) { currentProjRow = row; show('proj'); }
+  function openProj(row) { peek('proj', row); }
+  function openProjPage(row) { currentProjRow = row; show('proj'); window.scrollTo(0, 0); }
   function renderProj() {
     var el = $('v-proj'), p = projT(), r = p && p.rows.filter(function (x) { return x.row === currentProjRow; })[0];
     if (!r) { el.innerHTML = '<div class="row" style="justify-content:flex-start"><button class="iconbtn" onclick="goBack()" aria-label="Back">‹</button></div><div class="muted">This project is no longer in the Sheet.</div>'; return; }
@@ -1607,6 +1619,93 @@
     var c = T('Contacts'), seen = {}, out = [];
     artistMembers(name).forEach(function (p) { var r = contactByName(p); if (!r) return; var s = [val(c, r, 'City'), val(c, r, 'Country')].filter(Boolean).join(', '); if (s && !seen[norm(s)]) { seen[norm(s)] = 1; out.push(s); } });
     return out.join(' · ');
+  }
+
+  /* ---------- quick view: every click opens a small pop-up; "Open" goes to the full page ---------- */
+  var PK = null;
+  function peek(kind, key) {
+    var b = peekBody(kind, key); if (!b) return peekOpen(kind, key);
+    PK = { kind: kind, key: key };
+    var box = $('peek'); if (!box) { box = document.createElement('div'); box.id = 'peek'; box.onclick = function (e) { if (e.target === box) peekClose(); }; document.body.appendChild(box); }
+    box.innerHTML = '<div class="pk fade"><div class="pk-top">' + (b.art !== undefined ? artHtml(b.art, 'pkart', null, null, b.ph || '') : '') +
+        '<div class="grow"><div class="eyebrow">' + esc(b.eyebrow || '') + '</div><div class="pk-t">' + esc(b.title) + '</div>' + (b.sub ? '<div class="small muted">' + b.sub + '</div>' : '') + '</div>' +
+        '<button class="iconbtn" onclick="peekClose()" aria-label="Close">✕</button></div>' +
+      (b.rows && b.rows.length ? '<div class="pk-rows">' + detailRows(b.rows) + '</div>' : '') +
+      '<button class="pill pk-open" onclick="peekOpen()">' + esc(b.open || 'Open page') + ' →</button></div>';
+    box.classList.add('on'); document.body.classList.add('peekopen');
+  }
+  function peekClose() { var box = $('peek'); if (box) box.classList.remove('on'); document.body.classList.remove('peekopen'); PK = null; }
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && PK) peekClose(); });
+  function peekOpen(kind, key) {
+    if (kind === undefined && PK) { kind = PK.kind; key = PK.key; }
+    peekClose();
+    if (kind === 'rel' || kind === 'trk') return openSide(kind, key);
+    if (kind === 'gig') return openGigPage(key);
+    if (kind === 'entry') return openEntryPage(key);
+    if (kind === 'proj') return openProjPage(key);
+    if (kind === 'company') return openCompany(key);
+    if (kind === 'person') return openPerson(key);
+    if (kind === 'artist') { if (!MU.filter) MU.prevTab = MU.tab === 'overview' ? 'disco' : MU.tab; MU.filter = { type: 'artist', name: key }; if (view !== 'music') show('music'); else { renderMusicMain(); navPush(); } window.scrollTo(0, 0); }
+  }
+  function cnt(n, one) { return n ? n + ' ' + one + (n === 1 ? '' : 's') : ''; }
+  function peekBody(kind, key) {
+    var c, r;
+    if (kind === 'trk') {
+      c = trkT(); r = byTitle(c, key); if (!r) return null;
+      var cr = T('Credits'), writers = cr ? uniq(cr.rows.filter(function (x) { return String(val(cr, x, 'Track')) === String(key) && /writ|compos/i.test(val(cr, x, 'Role')); }).map(function (x) { return String(val(cr, x, 'Name')); })) : [];
+      return { eyebrow: String(val(c, r, 'Status') || 'Song').toUpperCase(), title: key, sub: peopleLinks(val(c, r, 'Artist')), art: trackArtUrl(key, r),
+        rows: [['Released', firstReleaseDate(key) ? esc(shortDate(firstReleaseDate(key))) : ''], ['Remix by', val(c, r, 'Remix by') ? peopleLinks(val(c, r, 'Remix by')) : ''],
+          ['Written by', writers.map(function (n) { return nameLink(n, 'person'); }).join(', ')], ['ISRC', val(c, r, 'ISRC') ? isrcCopy(val(c, r, 'ISRC')) : ''],
+          ['Key · BPM', esc([val(c, r, 'Key'), val(c, r, 'BPM')].filter(Boolean).join(' · '))], ['On', cnt(releasesOf(key).length, 'release')]], open: 'Open song' };
+    }
+    if (kind === 'rel') {
+      c = relT(); r = byTitle(c, key); if (!r) return null;
+      return { eyebrow: String(val(c, r, 'Type') || 'Release').toUpperCase(), title: key, sub: peopleLinks(val(c, r, 'Artist')), art: relArtUrl(r),
+        rows: [['Date', relDate(r) ? esc(shortDate(relDate(r))) : ''], ['Label', val(c, r, 'Label') ? nameLink(val(c, r, 'Label'), 'company') : ''], ['Songs', String(tracklist(key).length || '')], ['UPC', esc(val(c, r, 'UPC') || '')]], open: 'Open release' };
+    }
+    if (kind === 'gig') {
+      c = T('Gigs'); r = c && c.rows.filter(function (x) { return x.row === key; })[0]; if (!r) return null;
+      var fee = val(c, r, 'Fee (€)');
+      return { eyebrow: String(val(c, r, 'Status') || 'Gig').toUpperCase(), title: String(val(c, r, 'Gig name') || val(c, r, 'Venue') || 'Gig'), sub: esc([val(c, r, 'Venue'), gigPlace(c, r)].filter(Boolean).join(' · ')), art: gigFlyer(c, r), ph: MIC,
+        rows: [['Date', val(c, r, 'Date') ? esc(fmtDate(String(val(c, r, 'Date')))) : ''], ['Slot', esc(slotOf(c, r) || '')], ['With', val(c, r, 'With') ? peopleLinks(val(c, r, 'With')) : ''],
+          ['Promoter', val(c, r, 'Promoter') ? nameLink(val(c, r, 'Promoter'), 'company') : ''], ['Fee', fee !== '' && fee != null ? eur(fee) : '']], open: 'Open gig' };
+    }
+    if (kind === 'entry') {
+      r = D.rows.filter(function (x) { return x.row === key; })[0]; if (!r) return null;
+      var inc = r.type === 'Income';
+      return { eyebrow: String(r.type).toUpperCase(), title: (inc ? '+' : r.type === 'Expense' ? '-' : '') + eur(total(r)), sub: esc(r.desc || r.cat || ''),
+        rows: [['Date', esc(shortDate(r.date))], [inc ? 'Payer' : 'Vendor', r.vendor ? nameLink(r.vendor, 'company') : ''], ['Category', esc([r.cat, r.sub].filter(Boolean).join(' · '))],
+          ['Related to', esc(String(r.related || '').replace(/^(Gig|Track|Release|Project): /, ''))], ['Gabri · Salvo', r.type === 'Settle-up' ? '' : eur(r.gabri || 0) + ' · ' + eur(r.salvo || 0)]], open: 'Open entry' };
+    }
+    if (kind === 'proj') {
+      c = projT(); r = c && c.rows.filter(function (x) { return x.row === key; })[0]; if (!r) return null;
+      return { eyebrow: ('Project · ' + (val(c, r, 'Type') || '')).toUpperCase(), title: String(val(c, r, 'Project')), sub: esc(val(c, r, 'Status') || ''),
+        rows: [['Partner', val(c, r, 'Partner') ? nameLink(val(c, r, 'Partner'), 'company') : ''], ['Fee', val(c, r, 'Fee (€)') ? eur(val(c, r, 'Fee (€)')) : ''], ['Deadline', val(c, r, 'Deadline') ? esc(shortDate(String(val(c, r, 'Deadline')))) : ''], ['Next step', esc(val(c, r, 'Next step') || '')]], open: 'Open project' };
+    }
+    if (kind === 'artist') {
+      var mem = artistMembers(key), ci0 = collabIndex().filter(function (x) { return norm(x.name) === norm(key); })[0] || { nr: 0, nt: 0 };
+      var g = T('Gigs'), ng = g && ci(g, 'With') > -1 ? g.rows.filter(function (x) { return people(val(g, x, 'With')).some(function (p) { return norm(p) === norm(key); }); }).length : 0;
+      var a = artistRec(key), ig = a ? String(val(T('Artists'), a, 'Instagram') || '').replace(/^@/, '') : '';
+      return { eyebrow: 'ARTIST', title: key, sub: '',
+        rows: [['Based in', esc(artistBasedIn(key))], ['Members', mem.map(function (n) { return nameLink(n, 'person'); }).join(', ')], ['Together', esc([cnt(ci0.nr, 'release'), cnt(ci0.nt, 'song'), cnt(ng, 'gig')].filter(Boolean).join(' · '))],
+          ['Instagram', ig ? '<a href="https://instagram.com/' + esc(ig) + '" target="_blank" rel="noopener">@' + esc(ig) + '</a>' : '']], open: 'Open artist' };
+    }
+    if (kind === 'company') {
+      c = coT(); r = companyRec(key); var nm = r ? String(val(c, r, 'Company')) : key, mo = moneyOf(function (n) { return r ? sameCo(n, r) : norm(n) === norm(nm); });
+      var inn = mo.filter(function (x) { return x.type === 'Income'; }).reduce(function (s0, x) { return s0 + total(x); }, 0), out = mo.filter(function (x) { return x.type === 'Expense'; }).reduce(function (s0, x) { return s0 + total(x); }, 0);
+      var rt = relT(), nrel = rt ? rt.rows.filter(function (x) { return r ? sameCo(String(val(rt, x, 'Label') || ''), r) : false; }).length : 0;
+      return { eyebrow: r && val(c, r, 'Type') ? String(val(c, r, 'Type')).toUpperCase() : 'COMPANY', title: nm, sub: r ? esc([val(c, r, 'City'), val(c, r, 'Country')].filter(Boolean).join(', ')) : 'Not in Companies yet',
+        rows: r ? [['Legal name', esc(val(c, r, 'Legal name'))], ['Email', val(c, r, 'Email') ? '<a href="mailto:' + esc(val(c, r, 'Email')) + '">' + esc(val(c, r, 'Email')) + '</a>' : ''], ['Website', webLink(val(c, r, 'Website'))],
+          ['People', rolesWhere('At', nm).map(function (x) { return nameLink(val(T('Roles'), x, 'Person'), 'person'); }).join(', ')], ['Releases', nrel ? String(nrel) : ''],
+          ['Received · Paid', mo.length ? eur(inn) + ' · ' + (out ? '-' : '') + eur(out) : '']] : [], open: 'Open company' };
+    }
+    if (kind === 'person') {
+      c = T('Contacts'); r = contactByName(key); var R2 = T('Roles');
+      return { eyebrow: 'PERSON', title: r ? String(val(c, r, 'Name')) : key, sub: rolesWhere('Person', key).map(function (x) { var ro = String(val(R2, x, 'Role')), w = String(val(R2, x, 'At') || ''); return esc(ro === 'Member' ? 'Member of ' : ro + (w ? ' at ' : '')) + (w ? nameLink(w, artistRec(w) ? 'artist' : 'company') : ''); }).join(' · '),
+        rows: r ? [['Based in', esc([val(c, r, 'City'), val(c, r, 'Country')].filter(Boolean).join(', '))], ['Email', val(c, r, 'Email') ? '<a href="mailto:' + esc(val(c, r, 'Email')) + '">' + esc(val(c, r, 'Email')) + '</a>' : ''],
+          ['Phone', val(c, r, 'Phone') ? '<a href="tel:' + esc(String(val(c, r, 'Phone')).replace(/\s/g, '')) + '">' + esc(val(c, r, 'Phone')) + '</a>' : ''], ['Society · IPI', esc([val(c, r, 'Collecting society'), val(c, r, 'IPI')].filter(Boolean).join(' · '))]] : [], open: 'Open person' };
+    }
+    return null;
   }
   // Home: Contacts card, a count by role and a way into the full list.
   function contactsCard() {
@@ -2029,7 +2128,8 @@
     })() || '<div class="muted s13">' + (q ? 'No contacts found.' : 'No contacts yet.') + '</div>';
   }
 
-  function openGig(row) { currentGigRow = row; gigMoneyOpen = desktop; SL = null; show("gig"); }
+  function openGig(row) { peek('gig', row); }
+  function openGigPage(row) { currentGigRow = row; gigMoneyOpen = desktop; SL = null; show("gig"); window.scrollTo(0, 0); }
   // The gig page in edit mode: same sections, fields instead of text.
   // Tickets: sold × price = box office (shown only when filled in).
   function ticketsHtml(g, r) {
@@ -2822,17 +2922,17 @@
   /* details: release / track, read-only */
   function openSide(type, key) {
     EI = null;
-    if (desktop) { var top = sideStack[sideStack.length - 1]; if (!(top && top.type === type && top.key === key)) sideStack.push({ type: type, key: key }); if (sideStack.length > 12) sideStack.shift(); renderMusic(); if (view !== 'music') show('music'); else navPush(); }
+    if (false) { var top = sideStack[sideStack.length - 1]; if (!(top && top.type === type && top.key === key)) sideStack.push({ type: type, key: key }); if (sideStack.length > 12) sideStack.shift(); renderMusic(); if (view !== 'music') show('music'); else navPush(); }
     else { sideStack.push({ type: type, key: key }); show('side'); }
   }
   function sideBack() {
     sideStack.pop();
-    if (desktop) renderMusic(); else if (sideStack.length) renderSide(); else show('music');
-    if (!desktop) window.scrollTo(0, 0);
+    if (sideStack.length) renderSide(); else show('music');
+    window.scrollTo(0, 0);
   }
   function renderSide() { renderSideInto($('v-side')); }
   // Pop-up mode: computer only, on the Discography (songs table). Click outside or press Esc to close.
-  function isPop() { return desktop && typeof MU !== 'undefined' && (MU.tab === 'songs' || MU.tab === 'demos') && !MU.filter; }
+  function isPop() { return false; }
   // While editing, Esc / clicking outside does nothing, so unsaved changes aren't lost (use Cancel or Save).
   function closePop() { if (EI) return; sideStack = []; renderMusic(); navPush(); }
   document.addEventListener('mousedown', function (e) { if (e.target && e.target.id === 'mu-side' && isPop() && sideStack.length) closePop(); });
@@ -2841,12 +2941,12 @@
     var s = sideStack[sideStack.length - 1];
     if (el.id === 'mu-side') { var pop = isPop(); el.parentNode.classList.toggle('pop', pop); el.parentNode.classList.toggle('solo', !s && !pop); document.body.classList.toggle('popopen', !!(s && pop)); }
     if (!s) { el.innerHTML = ''; return; }
-    var back = (!desktop || sideStack.length > 1) ? '<button class="iconbtn" onclick="goBack()" aria-label="Back">‹</button>' : '';
-    var close = desktop ? '<button class="iconbtn" onclick="sideStack=[];renderMusic();navPush()" aria-label="Close">✕</button>' : '';
+    var back = el.id === 'mu-side' ? '' : '<button class="iconbtn" onclick="goBack()" aria-label="Back">‹</button>';
+    var close = '';
     var body = s.type === 'rel' ? releaseDetail(s.key) : trackDetail(s.key);
     var tb = s.type === 'rel' ? 'Releases' : 'Tracks', rec = byTitle(T(tb), s.key);
     var edit = rec && !editing(tb, rec) ? '<a href="#" class="elink" onclick="startEdit(\'' + tb + '\',' + rec.row + ');return false">Edit</a>' : '';
-    el.innerHTML = '<div class="' + (desktop ? 'sidecard' : 'stack') + ' fade"><div class="row" style="justify-content:flex-start;gap:12px">' + back + '<span style="margin-left:auto"></span>' + edit + close + '</div>' + body + '</div>';
+    el.innerHTML = '<div class="stack fade"><div class="row" style="justify-content:flex-start;gap:12px">' + back + '<span style="margin-left:auto"></span>' + edit + close + '</div>' + body + '</div>';
   }
   function kv(k, v) { return v === '' || v == null ? '' : '<div class="kv"><span>' + esc(k) + '</span><span style="text-align:right">' + v + '</span></div>'; }
   function moneyFor(label) {
@@ -3056,15 +3156,8 @@
   document.addEventListener('click', function (e) {
     var el = e.target.closest && e.target.closest('[data-go]'); if (!el) return;
     var go = el.dataset.go, k = el.dataset.k;
-    if (go === 'rel' || go === 'trk') { openSide(go, k); return; }
-    if (go === 'company' || go === 'label') { e.preventDefault(); openCompany(k); return; }
-    if (go === 'person') { e.preventDefault(); openPerson(k); return; }
-    if (go === 'artist') {
-      if (!MU.filter) MU.prevTab = MU.tab === 'overview' ? 'disco' : MU.tab;
-      MU.filter = { type: go, name: k };
-      if (view !== 'music') show('music'); else { renderMusicMain(); navPush(); }
-      window.scrollTo(0, 0);
-    }
+    e.preventDefault(); e.stopPropagation();
+    peek(go === 'label' ? 'company' : go, k);
   });
 
   /* ---------- generic editor ---------- */
@@ -3266,7 +3359,8 @@
   }
   // An entry opens read-only; the Edit button opens the form.
   var MS = null;
-  function openEntry(row) { MS = { row: row }; if (desktop) { if (view !== 'money') show('money'); else { renderMoney(); navPush(); } } else show('entry'); }
+  function openEntry(row) { peek('entry', row); }
+  function openEntryPage(row) { MS = { row: row }; show('entry'); window.scrollTo(0, 0); }
   function entryHtml(row) {
     var r = D.rows.filter(function (x) { return x.row === row; })[0];
     if (!r) return '<div class="muted">This entry is no longer in the Sheet.</div>';
@@ -3296,9 +3390,9 @@
     if (!desktop) return;
     var d = $('m-detail');
     $('v-new').classList.toggle('hidden', MS !== 'form');
-    d.classList.toggle('hidden', MS === 'form');
-    document.querySelector('#v-money .split').classList.toggle('solo', !MS);
-    d.innerHTML = MS && MS.row ? '<div class="sidecard">' + entryHtml(MS.row) + '</div>' : '';
+    d.classList.toggle('hidden', true);
+    document.querySelector('#v-money .split').classList.toggle('solo', MS !== 'form');
+    d.innerHTML = '';
   }
   function deleteCurrent() {
     if (!N.row || !confirm('Delete this entry from the Sheet?')) return;
