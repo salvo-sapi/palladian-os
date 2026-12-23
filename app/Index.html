@@ -1242,7 +1242,7 @@
     if (c.type === 'bool') return '<input type="checkbox" class="ei ecb" id="' + id + '"' + (v ? ' checked' : '') + '>';
     if (c.fmt === 'euro') return '<input class="' + k + '" inputmode="decimal" placeholder="0,00" id="' + id + '" value="' + (v === '' || isNaN(Number(v)) ? esc(v) : amt2(v)) + '">';
     if (c.type === 'number') return '<input class="' + k + '" inputmode="decimal" id="' + id + '" value="' + esc(v) + '">';
-    if (OPEN_LIST[c.name] && (c.options || ROLE_FOR[c.name] || c.name === 'Partner')) return '<input class="' + k + '" list="' + id + '-dl" id="' + id + '" placeholder="' + esc(openPh(c)) + '" value="' + esc(v) + '"><datalist id="' + id + '-dl">' + openOptions(c).map(function (o) { return '<option value="' + esc(o) + '">'; }).join('') + '</datalist>';
+    if (OPEN_LIST[c.name]) return '<input class="' + k + '" list="' + id + '-dl" id="' + id + '" placeholder="' + esc(openPh(c)) + '" value="' + esc(v) + '"><datalist id="' + id + '-dl">' + openOptions(c).map(function (o) { return '<option value="' + esc(o) + '">'; }).join('') + '</datalist>';
     if (c.options) { var o = c.options.slice(); if (v !== '' && o.indexOf(String(v)) < 0) o.push(String(v)); return '<select class="' + k + '" id="' + id + '"><option value="">—</option>' + o.map(function (x) { return '<option' + (String(v) === x ? ' selected' : '') + '>' + esc(x) + '</option>'; }).join('') + '</select>'; }
     if (/notes/i.test(col)) return '<textarea class="' + k + '" id="' + id + '">' + esc(v) + '</textarea>';
     var type = c.type === 'date' ? 'date' : /link|url/i.test(col) ? 'url' : 'text';
@@ -1367,7 +1367,8 @@
           else if (r.level === 'typo') bad = '"' + n + '" isn\'t in the Sheet. Did you mean ' + r.sug + '? Pick the suggestion or "No, it\'s new".';
           else if (r.level === 'new') {
             if (kind === 'splits' && x.type === 'Master') { if (!r.as) bad = 'Is "' + n + '" a label or an artist? Pick one under its split.'; else add.push({ tab: r.as === 'Label' ? 'Labels' : 'Artists', name: n, role: r.as === 'Artist' ? 'Collaborator' : '', note: 'Added from ' + song + ' (splits)' }); }
-            else add.push({ tab: 'Contacts', name: n, role: r.role, note: 'Added from ' + song + ' (' + kind + ')' });
+            else if (r.role === 'Publisher') add.push({ tab: 'Companies', name: n, type: 'Publisher', note: 'Added from ' + song + ' (' + kind + ')' });
+            else add.push({ tab: 'Contacts', name: n, role: r.role, at: people(values.Artist || val(t, rec, 'Artist') || 'PALLADIAN')[0] || 'PALLADIAN', note: 'Added from ' + song + ' (' + kind + ')' });
           }
         });
       });
@@ -1570,7 +1571,7 @@
   function openPerson(name) { CUR_PE = name; show('person'); window.scrollTo(0, 0); }
   function renderPerson() {
     var el = $('v-person'), c = T('Contacts'), r = contactByName(CUR_PE), name = r ? String(val(c, r, 'Name')) : CUR_PE;
-    var head = '<div class="row" style="justify-content:flex-start"><button class="iconbtn" onclick="goBack()" aria-label="Back">‹</button><div class="grow"><div class="eyebrow">PERSON' + (r && val(c, r, 'Role') ? ' · ' + esc(String(val(c, r, 'Role')).toUpperCase()) : '') + '</div><h1 style="margin:0">' + esc(name) + '</h1></div>' +
+    var head = '<div class="row" style="justify-content:flex-start"><button class="iconbtn" onclick="goBack()" aria-label="Back">‹</button><div class="grow"><div class="eyebrow">PERSON' + (function () { var R1 = T('Roles'), l = uniq(rolesWhere('Person', CUR_PE).map(function (x) { return String(val(R1, x, 'Role')); })); return l.length ? ' · ' + esc(l.join(' · ').toUpperCase()) : ''; })() + '</div><h1 style="margin:0">' + esc(name) + '</h1></div>' +
       (r ? '<a href="#" class="elink" onclick="editRecord(\'Contacts\',' + r.row + ',\'person\');return false">Edit</a>' : '') + '</div>';
     var det = r ? detailRows([
       ['Based in', esc([val(c, r, 'City'), val(c, r, 'Country')].filter(Boolean).join(', '))],
@@ -2013,7 +2014,8 @@
     var R = T('Roles');
     el.innerHTML = rows.map(function (r) {
       var n = String(val(c, r, 'Name')), cr0 = String(val(c, r, 'Role') || ''), at = rolesWhere('Person', n).map(function (x) { var ro = String(val(R, x, 'Role')); return (ro === 'Member' || ro === cr0 ? '' : ro + ' at ') + val(R, x, 'At'); });
-      return contactRow(n, [val(c, r, 'Role')].concat(at.length ? at : [val(c, r, 'Company / venue')], [val(c, r, 'City')]).filter(Boolean).join(' · '), r).replace(/onclick="editRecord\('Contacts',\d+,'[a-z]*'\)"/, 'data-go="person" data-k="' + esc(n) + '"');
+      var rl = rolesWhere('Person', n).map(function (x) { var ro = String(val(R, x, 'Role')), w = String(val(R, x, 'At') || ''); return ro === 'Member' ? w : w ? ro + ' at ' + w : ro; });
+      return contactRow(n, rl.concat([[val(c, r, 'City'), val(c, r, 'Country')].filter(Boolean).join(', ')]).filter(Boolean).join(' · '), r).replace(/onclick="editRecord\('Contacts',\d+,'[a-z]*'\)"/, 'data-go="person" data-k="' + esc(n) + '"');
     }).join('') + (function () {
       // People named in Roles (e.g. typed straight into the Sheet) but missing from Contacts still show, so nobody gets lost.
       var seen = {}, out = '';
@@ -2925,7 +2927,8 @@
   function colVals(table, col) { var t = T(table); return t ? t.rows.map(function (r) { return String(val(t, r, col) || '').trim(); }).filter(Boolean) : []; }
   function masterNames() { return uniq(colVals('Artists', 'Artist').concat(companiesOf(/label/i))); }
   function rightsPeople() { return uniq(rightsPeople0().concat(companiesOf(/publisher/i))); }
-  function rightsPeople0() { var c = T('Contacts'); return c ? c.rows.filter(function (r) { return RIGHTS_ROLES.indexOf(String(val(c, r, 'Role'))) > -1; }).map(function (r) { return String(val(c, r, 'Name')).trim(); }).filter(Boolean) : []; }
+  function rightsPeople0() { return personNames(); }
+  function rightsPeople00() { var c = T('Contacts'); return c ? c.rows.filter(function (r) { return RIGHTS_ROLES.indexOf(String(val(c, r, 'Role'))) > -1; }).map(function (r) { return String(val(c, r, 'Name')).trim(); }).filter(Boolean) : []; }
   function creditNames() { return uniq(colVals('Contacts', 'Name').concat(colVals('Artists', 'Artist'))); }
   function uniq(a) { var seen = {}; return a.filter(function (x) { var k = norm(x); if (!k || seen[k]) return false; seen[k] = 1; return true; }).sort(function (a, b) { return a.localeCompare(b); }); }
   function lev(a, b) {
@@ -2943,7 +2946,7 @@
     return bd <= Math.max(2, Math.floor(n.length / 4)) ? best : '';
   }
   // Credit role → the Contacts role a new person gets.
-  function roleForCredit(r) { return /mix|master|record/i.test(r) ? 'Engineer' : /artwork|photo|video/i.test(r) ? 'Visuals' : /vocal|instrument/i.test(r) ? 'Artist' : 'Composer/Author'; }
+  function roleForCredit(r) { return /mix|master|record/i.test(r) ? 'Engineer' : /artwork|photo|video/i.test(r) ? 'Visuals' : /vocal|instrument|perform|guitar|bass|drum|piano|keys/i.test(r) ? 'Performer' : 'Songwriter'; }
   // What we know about a name typed in a split or credit row → { level: ok | typo | new | bad, msg }.
   function nameCheck(kind, x) {
     var name = String(kind === 'credits' ? x.name : x.holder).trim(); if (!name) return { level: 'ok', msg: '' };
@@ -2960,13 +2963,13 @@
     if (kind === 'splits') {
       if (publisherRec(name)) return { level: 'ok', msg: '' };
       var c = contactRec(name);
-      if (c) { var role = String(val(T('Contacts'), c, 'Role') || ''); return RIGHTS_ROLES.indexOf(role) > -1 ? { level: 'ok', msg: '' } : { level: 'bad', msg: esc(name) + ' is in Contacts as ' + esc(role || 'no role') + '. Performance and Mechanical go to a real author or publisher: change their role in Contacts to Artist, Composer/Author or Publisher.' }; }
+      if (c) return { level: 'ok', msg: '' };
       var a = artistRec(name), mem = a ? String(val(T('Artists'), a, 'Members (real names)') || '') : '';
       if (a) return { level: 'bad', msg: esc(name) + ' is an artist name. Performance and Mechanical go to the real people' + (mem ? ': ' + people(mem).map(function (m) { return '<span class="lnk" data-use="' + esc(m) + '">' + esc(m) + '</span>'; }).join(', ') : ' (add them as Members in the Artists tab)') + '.' };
       if (labelRec(name)) return { level: 'bad', msg: esc(name) + ' is a label. Labels only get Master. For publishing, add the publisher to Companies with the type Publisher.' };
       var sp = closest(name, rightsPeople());
       if (sp && !x.isNew) return { level: 'typo', sug: sp };
-      return { level: 'new', role: x.newRole || 'Composer/Author' };
+      return { level: 'new', role: x.newRole || 'Songwriter' };
     }
     if (contactRec(name) || artistRec(name)) return { level: 'ok', msg: '' };
     var sc = closest(name, creditNames());
@@ -2980,9 +2983,9 @@
     if (r.level === 'typo') return '<div class="exw">Not found. Did you mean <span class="lnk" ' + a + ' data-use="' + esc(r.sug) + '">' + esc(r.sug) + '</span>? <span class="lnk" ' + a + ' data-new="1">No, it\'s new</span></div>';
     if (kind === 'splits' && x.type === 'Master') return '<div class="exw">New name. It goes in the Sheet as a ' +
       ['Label', 'Artist'].map(function (k) { return '<span class="opt' + (r.as === k ? ' on' : '') + '" ' + a + ' data-as="' + k + '">' + k.toLowerCase() + '</span>'; }).join(' or ') + (r.as ? '' : ' (pick one)') + '.</div>';
-    if (kind === 'splits') return '<div class="exw">New person: added to Contacts when you save, as ' +
-      ['Composer/Author', 'Publisher'].map(function (k) { return '<span class="opt' + (r.role === k ? ' on' : '') + '" ' + a + ' data-role="' + k + '">' + k + '</span>'; }).join(' or ') + '.</div>';
-    return '<div class="exw">New name: added to Contacts as ' + esc(r.role) + ' when you save.</div>';
+    if (kind === 'splits') return '<div class="exw">New name. When you save it\'s added as ' +
+      [['Songwriter', 'a person (songwriter)'], ['Publisher', 'a publisher company']].map(function (k) { return '<span class="opt' + (r.role === k[0] ? ' on' : '') + '" ' + a + ' data-role="' + k[0] + '">' + k[1] + '</span>'; }).join(' or ') + '.</div>';
+    return '<div class="exw">New person: added to Contacts when you save, with the role ' + esc(r.role) + '.</div>';
   }
   function refreshNameMsg(kind, i) { var el = $('exw-' + kind + '-' + i); if (el) el.innerHTML = nameMsg(kind, i); }
   // Clicks in the messages: use the suggestion, mark it as new, or choose label/artist, author/publisher.
@@ -3070,15 +3073,26 @@
     if (c.name === 'Promoter') return companiesOf(/promoter|festival|venue|booking/i).sort();
     if (c.name === 'Label') return companiesOf(/label/i).sort();
     if (c.name === 'At') return uniq(colVals('Artists', 'Artist').concat(colVals('Companies', 'Company'))).sort();
-    if (c.name === 'Person' || c.name === 'Promoter contact') return personNames().sort();
-    var roles = ROLE_FOR[c.name]; if (!roles) return c.options || [];
-    var ct = T('Contacts'); if (!ct) return c.options || [];
-    return ct.rows.filter(function (r) { return roles.indexOf(String(val(ct, r, 'Role'))) > -1; }).map(function (r) { return String(val(ct, r, 'Name')); }).filter(Boolean).sort();
+    if (c.name === 'Promoter contact') { var at = promoterInForm(); if (at) { var R0 = T('Roles'), ppl = rolesWhere('At', at).map(function (x) { return String(val(R0, x, 'Person')); }); if (ppl.length) return uniq(ppl).sort(); } return personNames().sort(); }
+    if (c.name === 'Person' || c.name === 'Venue contact' || c.name === 'Contact') return personNames().sort();
+    return c.options || [];
   }
-  function openPh(c) { if (c.name === 'Partner') return 'Brand, label, artist or person'; return ROLE_FOR[c.name] ? 'Type a name (new ones are added to Contacts)' : ''; }
+  // The promoter typed in the gig form right now (its company), so Promoter contact suggests the people who work there.
+  function promoterInForm() { var g = T('Gigs'), i = g ? ci(g, 'Promoter') : -1, el = i > -1 ? $('rf-' + i) : null; var v = el ? el.value.trim() : ''; var cr = v && companyRec(v); return cr ? String(val(coT(), cr, 'Company')) : v; }
+  document.addEventListener('input', function (e) {
+    var g = T('Gigs'); if (!g || !e.target || e.target.id !== 'rf-' + ci(g, 'Promoter')) return;
+    var dl = $('rf-' + ci(g, 'Promoter contact') + '-dl'); if (dl) dl.innerHTML = openOptions({ name: 'Promoter contact' }).map(function (o) { return '<option value="' + esc(o) + '">'; }).join('');
+  });
+  function openPh(c) {
+    if (c.name === 'Partner') return 'Brand, label, artist or person';
+    if (c.name === 'Promoter contact') return 'Someone at the promoter (new people are added to Contacts)';
+    if (c.name === 'Person' || c.name === 'Venue contact' || c.name === 'Contact') return 'Type a name (new people are added to Contacts)';
+    if (c.name === 'Promoter' || c.name === 'Label') return 'Type a company (new ones are added to Companies)';
+    return '';
+  }
   function fieldHtml(c, i, v, prefix) {
     var id = (prefix || 'rf-') + i, label = esc(c.name === 'Track' ? 'Song' : c.name);
-    if (OPEN_LIST[c.name] && (c.options || ROLE_FOR[c.name])) return '<label class="f"><span>' + label + '</span><input class="inp" list="' + id + '-dl" id="' + id + '" placeholder="' + esc(openPh(c)) + '" value="' + esc(v == null ? '' : v) + '"><datalist id="' + id + '-dl">' + openOptions(c).map(function (o) { return '<option value="' + esc(o) + '">'; }).join('') + '</datalist></label>';
+    if (OPEN_LIST[c.name]) return '<label class="f"><span>' + label + '</span><input class="inp" list="' + id + '-dl" id="' + id + '" placeholder="' + esc(openPh(c)) + '" value="' + esc(v == null ? '' : v) + '"><datalist id="' + id + '-dl">' + openOptions(c).map(function (o) { return '<option value="' + esc(o) + '">'; }).join('') + '</datalist></label>';
     if (c.type === 'bool') return '<label class="cb"><input type="checkbox" id="' + id + '"' + (v ? ' checked' : '') + '>' + label + '</label>';
     if (c.options) {
       var opts = c.options.slice(); if (v !== '' && v != null && opts.indexOf(String(v)) < 0) opts.push(String(v));

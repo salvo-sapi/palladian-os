@@ -444,10 +444,9 @@ function addGigContacts_(values) {
   const gig = [values['Gig name'], values.Venue].filter(Boolean).join(' · ');
   const add = [];
   if (values.Promoter) add.push({ tab: 'Companies', name: values.Promoter, type: 'Promoter', note: 'Added from the gig ' + gig });
-  if (values['Promoter contact']) add.push({ tab: 'Contacts', name: values['Promoter contact'], role: 'Promoter', note: 'Added from the gig ' + gig });
-  if (values['Venue contact']) add.push({ tab: 'Contacts', name: values['Venue contact'], role: 'Venue manager', note: 'Added from the gig ' + gig });
+  if (values['Promoter contact']) add.push({ tab: 'Contacts', name: values['Promoter contact'], role: 'Promoter', at: values.Promoter || '', note: 'Added from the gig ' + gig });
+  if (values['Venue contact']) add.push({ tab: 'Contacts', name: values['Venue contact'], role: 'Venue manager', at: values.Venue || '', note: 'Added from the gig ' + gig });
   addNames_(add);
-  if (values['Promoter contact'] && values.Promoter) addRole_(values['Promoter contact'], 'Promoter', values.Promoter);
   // Artists in "With" get their own artist page: new names go to the Artists tab.
   if (values.With) addNames_(String(values.With).split(/\s*,\s*|\s+&\s+/).filter(String).map(function (n) {
     return { tab: 'Artists', name: n, role: 'Played with', note: '' };
@@ -596,6 +595,8 @@ function addNames_(list) {
   list.forEach(function (p) {
     if (p.tab === 'Labels') { p = { tab: 'Companies', name: p.name, type: 'Label', note: p.note }; }
     const tabName = keyOf[p.tab] ? p.tab : 'Contacts', key = keyOf[tabName];
+    // People have no role of their own: what they do is a line in Roles (person · role · at).
+    if (tabName === 'Contacts' && p.role && p.at && String(p.name || '').trim()) addRole_(String(p.name).trim(), p.role, p.at);
     const n = String(p.name || '').trim(); if (!n) return;
     if (namesOf(tabName)[n.toLowerCase()]) return;
     namesOf(tabName)[n.toLowerCase()] = 1;
