@@ -145,7 +145,7 @@
   .todo-row{display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}
   .todo-row .art{width:44px;height:44px;flex-shrink:0}
   @media (max-width:899px){.todo-row{flex-wrap:wrap}.todo-row .qf{width:100%}.todo-row .qf .inp{flex:1;width:auto;max-width:none}}
-  .stiles{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(118px,1fr);gap:8px;overflow-x:auto;scrollbar-width:none}
+  .stiles{display:grid;grid-template-columns:repeat(4,minmax(118px,1fr));gap:8px;overflow-x:auto;scrollbar-width:none}
   .stiles::-webkit-scrollbar{display:none}
   .stile{background:var(--card2);border:1px solid var(--line);border-radius:14px;padding:10px 12px;min-width:0;display:flex;flex-direction:column;gap:2px}
   .stile .ssrc,.stile .slab{font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -153,7 +153,7 @@
   .stile .slab{color:var(--soft)}
   .stile .snum{display:flex;align-items:baseline;gap:6px;white-space:nowrap}
   .stile .snum .num{font-size:20px}
-  @media (min-width:900px){.stiles{grid-auto-flow:row;grid-template-columns:repeat(9,minmax(0,1fr));overflow:visible}}
+  @media (min-width:900px){.stiles{grid-template-columns:repeat(4,minmax(0,1fr));overflow:visible}}
   .area{cursor:pointer;display:grid;grid-template-columns:48px minmax(0,1fr);column-gap:10px;align-items:center;padding:4px 0}
   .apct{font-family:inherit;font-weight:700;font-size:17px;text-align:left}
   .asubs{grid-column:2;gap:2px;margin:4px 0 2px}
@@ -1421,7 +1421,7 @@
       if (v === '' || v == null) return '';
       var nn = function (x) { return typeof x === 'number' ? x : Number(String(x).replace(/[,\s]/g, '').replace(/\.$/, '')); };
       var has = prev !== null && prev !== undefined && prev !== '' && isFinite(nn(prev)) && isFinite(nn(v)), d = has ? nn(v) - nn(prev) : 0;
-      var chg = !has ? '<div class="sdelta muted">&nbsp;</div>' : '<div class="sdelta ' + (d > 0 ? 'up' : d < 0 ? 'down' : 'muted') + '">' + (d > 0 ? '▲ +' + shortNum(d) : d < 0 ? '▼ −' + shortNum(-d) : '= no change') + '</div>';
+      var chg = !has ? '<div class="sdelta muted">&nbsp;</div>' : '<div class="sdelta ' + (d > 0 ? 'up' : d < 0 ? 'down' : 'muted') + '">' + (d > 0 ? '▲ +' + shortNum(d) : d < 0 ? '▼ −' + shortNum(-d) : '<b>=</b>') + '</div>';
       return '<div class="stile"><div class="ssrc">' + esc(source) + '</div><div class="snum"><span class="num">' + shortNum(v) + '</span></div>' + chg + '<div class="slab">' + esc(label) + '</div></div>';
     };
     var tile = function (source, label, re) { var i = col(re); return i < 0 ? '' : mk(source, label, st.last[i], st.prev ? st.prev[i] : null); };
@@ -1429,14 +1429,13 @@
       var f = function (l) { return (l || []).filter(function (p) { return p.platform === platform && p.metric === metric; })[0]; };
       var x = f(st.platforms), y = f(st.prevPlatforms); return x ? mk(source, label, x.value, y ? y.value : null) : '';
     };
-    var top = st.last[col(/top tracks/i)] || '', first = String(top).split(' · ')[0];
     var date = st.last[0] ? fmtDate(st.last[0]) : '';
     return '<div class="card stack" style="gap:12px"><div class="hhead"><h2>Stats</h2><a href="https://songstats.com/artist/w5smp72f/palladian?source=overview" target="_blank" rel="noopener">Songstats · ' + esc(date) + '</a></div>' + (since ? '<div class="small muted" style="margin-top:-6px">▲▼ change since ' + esc(since) + '</div>' : '') +
       '<div class="stiles">' +
         tile('Spotify', 'Listeners / mo', /monthly listeners/i) + pf('Spotify', 'Followers', 'Spotify', 'Followers') +
         tile('Total', 'Followers', /^followers/i) + tile('Total', 'Playlists', /^playlists/i) + tile('Total', 'Playlist reach', /playlist reach/i) +
-        tile('Shazam', 'Shazams', /shazams/i) + pf('SoundCloud', 'Plays', 'SoundCloud', 'Streams (total)') + tile('Videos', 'Views', /video views/i) + tile('DJ sets', 'DJ supports', /dj supports/i) +
-      '</div>' + (first ? '<div class="s13 muted">Top song on Spotify: <span style="color:var(--text)">' + esc(first.replace(/\s+\d+$/, '')) + '</span> · popularity ' + esc((first.match(/(\d+)$/) || ['', ''])[1]) + '</div>' : '') + '</div>';
+        tile('Shazam', 'Shazams', /shazams/i) + pf('SoundCloud', 'Plays', 'SoundCloud', 'Streams (total)') + tile('Videos', 'Views', /video views/i) +
+      '</div></div>';
   }
   // Home: one grid of matching cards. Desktop = 3 columns, phone = one column in a useful order.
 
