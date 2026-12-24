@@ -810,7 +810,7 @@
     chkNames(kind, before).forEach(function (n) { old[norm(n)] = 1; });
     chkNames(kind, v).forEach(function (n) {
       var k = norm(n); if (known[k] || old[k]) return;
-      if (kind === 'label' && (/,|&/.test(n) || norm(n) === 'palladian' || artistRec(n))) return; // self-release: artists as label
+      if (kind === 'label' && selfRelease(n)) return; // self-release: the artist as label
       var sug = CHK_NEW[kind + '|' + k] ? '' : closest(n, pool);
       if (sug) out.typos.push({ name: n, sug: sug }); else out.fresh.push({ name: n });
     });
@@ -1137,7 +1137,7 @@
     });
     if (rt) rt.rows.forEach(function (r) {
       var d = val(rt, r, 'Release date'); if (!d) return;
-      ev.push({ date: String(d), kind: 'rel', title: val(rt, r, 'Title'), sub: [val(rt, r, 'Type'), val(rt, r, 'Label')].filter(Boolean).join(' · '), key: val(rt, r, 'Title'), art: relArtUrl(r) });
+      ev.push({ date: String(d), kind: 'rel', title: val(rt, r, 'Title'), sub: [val(rt, r, 'Type'), labelTxt(val(rt, r, 'Label'))].filter(Boolean).join(' · '), key: val(rt, r, 'Title'), art: relArtUrl(r) });
     });
     return ev.sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; });
   }
@@ -1215,7 +1215,7 @@
       var isT = d.table === 'Tracks', title = val(t, r, 'Title');
       var art = isT ? trackArtUrl(title, r) : relArtUrl(r);
       var sub = isT ? esc([val(t, r, 'Artist'), releasesOf(title).map(function (x) { return val(relT(), x, 'Title'); })[0]].filter(Boolean).join(' · '))
-                    : esc([val(t, r, 'Artist'), val(t, r, 'Label'), val(t, r, 'Catalog #')].filter(Boolean).join(' · '));
+                    : esc([val(t, r, 'Artist'), labelTxt(val(t, r, 'Label')), val(t, r, 'Catalog #')].filter(Boolean).join(' · '));
       var right = TD === 'splits' ? '<button class="pill ghost" data-t="' + esc(title) + '" onclick="openRecordForm(\'Splits\',null,\'todo\',{Track:this.dataset.t})">+ Add splits</button>' : qfHtml(d.table, r.row, d.col);
       return '<div class="todo-row">' + artHtml(art) + '<div class="grow stack" style="gap:2px;min-width:0"><div class="t lnk" data-go="' + (isT ? 'trk' : 'rel') + '" data-k="' + esc(title) + '">' + esc(title) + '</div><div class="small muted">' + sub + '</div></div>' + right + '</div>';
     }).join('') + '</div>';
@@ -1665,7 +1665,7 @@
     if (kind === 'rel') {
       c = relT(); r = byTitle(c, key); if (!r) return null;
       return { eyebrow: String(val(c, r, 'Type') || 'Release').toUpperCase(), title: key, sub: peopleLinks(val(c, r, 'Artist')), art: relArtUrl(r),
-        rows: [['Date', relDate(r) ? esc(shortDate(relDate(r))) : ''], ['Label', val(c, r, 'Label') ? nameLink(val(c, r, 'Label'), 'company') : ''], ['Songs', String(tracklist(key).length || '')], ['UPC', esc(val(c, r, 'UPC') || '')]], open: 'Open release' };
+        rows: [['Date', relDate(r) ? esc(shortDate(relDate(r))) : ''], ['Label', val(c, r, 'Label') ? (selfRelease(val(c, r, 'Label')) ? 'Self-release' : nameLink(val(c, r, 'Label'), 'company')) : ''], ['Songs', String(tracklist(key).length || '')], ['UPC', esc(val(c, r, 'UPC') || '')]], open: 'Open release' };
     }
     if (kind === 'gig') {
       c = T('Gigs'); r = c && c.rows.filter(function (x) { return x.row === key; })[0]; if (!r) return null;
@@ -1728,7 +1728,7 @@
     var rt = relT(), title = val(rt, r, 'Title');
     return '<div class="item" data-go="rel" data-k="' + esc(title) + '">' + artHtml(relArtUrl(r)) +
       '<div class="grow" style="min-width:0"><div class="small" style="font-weight:600;letter-spacing:.06em;color:' + (blue ? 'var(--blue)' : 'var(--pink)') + '">' + label + '</div>' +
-      '<div class="title">' + esc(title) + '</div><div class="small muted">' + esc([val(rt, r, 'Type'), val(rt, r, 'Label'), fmtDate(relDate(r))].filter(Boolean).join(' · ')) + '</div></div><span class="muted">›</span></div>';
+      '<div class="title">' + esc(title) + '</div><div class="small muted">' + esc([val(rt, r, 'Type'), labelTxt(val(rt, r, 'Label')), fmtDate(relDate(r))].filter(Boolean).join(' · ')) + '</div></div><span class="muted">›</span></div>';
   }
   function renderHome() {
     var el = $('v-home'); if (!el || !D) return;
@@ -2432,7 +2432,14 @@
     if (rmx.length) parts.push('remix by ' + peopleLinks(rmx.join(', ')));
     return parts.length ? '<div class="small muted">' + parts.join(' · ') + '</div>' : '';
   }
-  function labelLink(s) { return s ? '<span class="lnk" data-go="label" data-k="' + esc(s) + '">' + esc(s) + '</span>' : ''; }
+  // A release whose "label" is the artist itself (PALLADIAN, "PINES and Akacia", Frameworks…) is a self-release, not a label.
+  function selfRelease(l) {
+    l = String(l || '').trim(); if (!l) return false; if (/^self[- ]?releas/i.test(l)) return true;
+    var parts = l.split(/\s*(?:,|&|\band\b|\bx\b|\bfeat\.?)\s*/i).filter(Boolean);
+    return parts.length > 0 && parts.every(function (p) { return norm(p) === 'palladian' || !!artistRec(p); });
+  }
+  function labelTxt(l) { return selfRelease(l) ? 'Self-release' : String(l || ''); }
+  function labelLink(s) { if (!s) return ''; if (selfRelease(s)) return '<span class="tag" title="' + esc(s) + '">Self-release</span>'; return '<span class="lnk" data-go="label" data-k="' + esc(s) + '">' + esc(s) + '</span>'; }
   function fmtDate(iso) { return iso ? longDate(iso).replace(/^\w+,?\s/, '') : 'Date missing'; }
   function isrcHtml(rec) {
     var v = rec ? val(trkT(), rec, 'ISRC') : '';
@@ -2625,8 +2632,8 @@
   function labelsHtml() {
     var rt = relT(), by = {};
     // Labels tab first (even with no releases yet), then any label written on a release but not in the tab.
-    companiesOf(/label/i).forEach(function (l) { by[norm(l)] = { name: l, rels: [], inTab: true }; });
-    rt.rows.forEach(function (r) { var l = String(val(rt, r, 'Label') || '').trim(); if (!l || /,/.test(l) || norm(l) === 'palladian') return; var cr = companyRec(l); if (cr) l = String(val(coT(), cr, 'Company')); else if (artistRec(l)) return; var e = by[norm(l)] = by[norm(l)] || { name: l, rels: [] }; e.rels.push(r); });
+    companiesOf(/label/i).forEach(function (l) { if (!selfRelease(l)) by[norm(l)] = { name: l, rels: [], inTab: true }; });
+    rt.rows.forEach(function (r) { var l = String(val(rt, r, 'Label') || '').trim(); if (!l || selfRelease(l)) return; var cr = companyRec(l); if (cr) l = String(val(coT(), cr, 'Company')); else if (artistRec(l)) return; var e = by[norm(l)] = by[norm(l)] || { name: l, rels: [] }; e.rels.push(r); });
     var list = Object.keys(by).map(function (k) { return by[k]; }).sort(function (a, b) { return b.rels.length - a.rels.length || a.name.localeCompare(b.name); });
     return '<div class="row"><div class="s13 muted">' + list.length + ' labels. Tap one to see its details and releases.</div>' + (coT() ? '<span class="lnk s13" onclick="addRec(\'Companies\',{Type:\'Label\'})">+ Add label</span>' : '') + '</div><div class="list">' + list.map(function (e) {
       var latest = sortedReleases(e.rels)[0], art = latest ? relArtUrl(latest) : '', biz = e.inTab ? val(coT(), companyRec(e.name), 'Legal name') : '';
@@ -2753,7 +2760,7 @@
     var t = relT(), title = val(t, r, 'Title'), n = tracklist(title).length;
     return '<div class="hero' + (blue ? ' blue' : '') + '" data-go="rel" data-k="' + esc(title) + '">' + artHtml(relArtUrl(r), 'l') +
       '<div class="grow stack" style="gap:4px"><div class="eyebrow"' + (blue ? ' style="color:var(--blue)"' : '') + '>' + eyebrow + '</div><div class="num" style="font-size:20px">' + esc(title) + '</div>' +
-      '<div class="s13">' + peopleLinks(val(t, r, 'Artist')) + '</div>' + collabLine(r) + '<div class="small muted">' + esc([val(t, r, 'Label'), fmtDate(relDate(r)), val(t, r, 'Type'), n + ' song' + (n === 1 ? '' : 's')].filter(Boolean).join(' · ')) + '</div></div><span class="muted">›</span></div>';
+      '<div class="s13">' + peopleLinks(val(t, r, 'Artist')) + '</div>' + collabLine(r) + '<div class="small muted">' + esc([labelTxt(val(t, r, 'Label')), fmtDate(relDate(r)), val(t, r, 'Type'), n + ' song' + (n === 1 ? '' : 's')].filter(Boolean).join(' · ')) + '</div></div><span class="muted">›</span></div>';
   }
   // Music by year, like the Money year card: releases, new songs, collaborators and labels, with releases per month.
   // Artists (not us) on releases or songs of a given year: release artists, track artists and remixers.
@@ -2788,7 +2795,7 @@
     var songs = tr.rows.filter(function (r) { return firstReleaseDate(val(tr, r, 'Title')).slice(0, 4) === y; });
     var ours = ourNames(), collabs = {}, labels = {};
     rels.forEach(function (r) {
-      if (val(rt, r, 'Label')) labels[String(val(rt, r, 'Label')).toLowerCase()] = 1;
+      if (val(rt, r, 'Label') && !selfRelease(val(rt, r, 'Label'))) labels[String(val(rt, r, 'Label')).toLowerCase()] = 1;
       people(val(rt, r, 'Artist')).forEach(function (p) { if (!ours[p.toLowerCase()]) collabs[p.toLowerCase()] = 1; });
       tracklist(val(rt, r, 'Title')).forEach(function (x) { if (x.rec) people(val(tr, x.rec, 'Artist') + ', ' + val(tr, x.rec, 'Remix by')).forEach(function (p) { if (!ours[p.toLowerCase()]) collabs[p.toLowerCase()] = 1; }); });
     });

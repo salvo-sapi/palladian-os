@@ -414,13 +414,21 @@ function gigCoords_(sh, row, changed) {
 // Artists and labels typed on a release or song that aren't in the Sheet yet get added (the app has already
 // asked about likely typos). Runs before the row is written, so a new label passes the Label dropdown check.
 function splitNames_(v) { return String(v || '').split(/\s*,\s*|\s+&\s+|\s+feat\.?\s+|\s+x\s+/i).map(function (x) { return x.trim(); }).filter(Boolean); }
+// The artist itself as label (PALLADIAN, "PINES and Akacia") is a self-release: no label company is created.
+function selfRelease_(l) {
+  if (/^self[- ]?releas/i.test(l)) return true;
+  const sh = sheet_('Artists'), h = sh ? headers_(sh).Artist : undefined, last = sh ? sh.getLastRow() : 0;
+  const names = {}; if (h !== undefined && last > 1) sh.getRange(2, h + 1, last - 1, 1).getValues().forEach(function (r) { names[String(r[0]).trim().toLowerCase()] = 1; });
+  const parts = String(l).split(/\s*(?:,|&|\band\b|\bx\b|\bfeat\.?)\s*/i).filter(String);
+  return parts.length > 0 && parts.every(function (p) { p = p.trim().toLowerCase(); return p === 'palladian' || names[p]; });
+}
 function recordNames_(name, values) {
   const add = [];
   if (name === 'Releases') {
     splitNames_(values.Artist).forEach(function (n) { add.push({ tab: 'Artists', name: n, role: 'Collaborator', note: 'Added from the release ' + (values.Title || '') }); });
     // a self-release lists artists as the label ("PALLADIAN, Jeremy Ragheb"): that isn't a new label
     const lab = String(values.Label || '').trim();
-    if (lab && !/,|&/.test(lab) && lab.toLowerCase() !== 'palladian') add.push({ tab: 'Labels', name: lab, note: 'Added from the release ' + (values.Title || '') });
+    if (lab && !selfRelease_(lab)) add.push({ tab: 'Labels', name: lab, note: 'Added from the release ' + (values.Title || '') });
   }
   if (name === 'Tracks') {
     splitNames_(values.Artist).forEach(function (n) { add.push({ tab: 'Artists', name: n, role: 'Collaborator', note: 'Added from the song ' + (values.Title || '') }); });
