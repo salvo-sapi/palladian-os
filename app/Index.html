@@ -261,7 +261,7 @@
   #peek .pk-open{align-self:stretch;text-align:center;justify-content:center}
   body.peekopen{overflow:hidden}
   @media (min-width:900px){ #peek{align-items:center} #peek .pk{border-radius:20px;padding:20px} }
-  @media (min-width:900px){ #v-side > .stack{max-width:860px} #v-side .art{max-width:280px;max-height:280px} }
+  @media (min-width:900px){ #v-new{max-width:720px} #v-side > .stack{max-width:860px} #v-side .art{max-width:280px;max-height:280px} }
   .sdot{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:7px;vertical-align:1px;flex:none}
   #busy{position:fixed;inset:0;z-index:200;display:flex;align-items:center;justify-content:center;background:rgba(6,7,9,.35);opacity:0;pointer-events:none;transition:opacity .15s}
   #busy.on{opacity:1;pointer-events:auto}
@@ -892,14 +892,13 @@
   function show(v) {
     var leaving = view;
     if (D && v !== leaving) {
-      var formOpen = leaving === 'new' || (leaving === 'money' && desktop && MS === 'form');
+      var formOpen = leaving === 'new';
       if (formOpen && store.get(entryKey())) toast('Saved as draft', 'draft');
       else if (leaving === 'rec' && R && store.get(recKey())) toast('Saved as draft', 'draft');
     }
     if (v !== 'new' && v !== 'rec') prevView = v;
     view = v;
     VIEWS.forEach(function (x) { document.getElementById('v-' + x).classList.toggle('hidden', x !== v); });
-    if (desktop && v === 'money') { document.getElementById('v-new').classList.toggle('hidden', MS !== 'form'); }
     if (v !== 'money' && v !== 'new' && v !== 'entry') MS = null;
     var navKey = v === 'balance' ? 'money' : v === 'entry' ? 'money' : v === 'company' || v === 'person' ? (window.LASTNAV || 'home') : v === 'contacts' ? 'artists' : v === 'todo' || v === 'projects' || v === 'proj' ? 'home' : v === 'gig' ? 'gigs' : v === 'side' ? 'music' : v === 'rec' ? (recBack === 'side' ? 'music' : recBack) : v === 'new' ? 'money' : v;
     if (navKey === 'music' && typeof MU !== 'undefined' && ((MU.tab === 'artists' && !MU.filter) || (MU.filter && MU.filter.type === 'artist'))) navKey = 'artists';
@@ -1020,14 +1019,13 @@
     var restored = applyEntryDraft();
     if (related && (!restored || !$('n-rel').value)) { setRelated(related); saveEntryDraft(); }
     MS = 'form';
-    if (desktop) { show('money'); } else show('new');
+    show('new'); window.scrollTo(0, 0);
     return restored;
   }
   function closeEntryForm() {
-    if (desktop) { MS = N && N.row ? { row: N.row } : null; renderMoney(); navPush(); } else goBack();
+    goBack();
   }
   function closeNew() { show(prevView === 'new' ? 'money' : prevView); }
-  if (desktop) document.getElementById('new-slot-desktop').appendChild(document.getElementById('v-new'));
   function segBind(id, attr, fn) {
     document.querySelectorAll('#' + id + ' button').forEach(function (b) {
       b.onclick = function () { document.querySelectorAll('#' + id + ' button').forEach(function (x) { x.classList.toggle('on', x === b); }); fn(b.dataset[attr]); };
@@ -3366,7 +3364,7 @@
     entryBase = entrySnap();
     applyEntryDraft();
     MS = 'form';
-    if (desktop) { show('money'); document.getElementById('v-new').scrollIntoView({ behavior: 'smooth' }); } else show('new');
+    show('new'); window.scrollTo(0, 0);
   }
   // An entry opens read-only; the Edit button opens the form.
   var MS = null;
@@ -3400,9 +3398,9 @@
   function renderMoneySide() {
     if (!desktop) return;
     var d = $('m-detail');
-    $('v-new').classList.toggle('hidden', MS !== 'form');
+    if (view === 'money') $('v-new').classList.add('hidden');
     d.classList.toggle('hidden', true);
-    document.querySelector('#v-money .split').classList.toggle('solo', MS !== 'form');
+    document.querySelector('#v-money .split').classList.add('solo');
     d.innerHTML = '';
   }
   function deleteCurrent() {
