@@ -147,8 +147,7 @@
   @media (max-width:899px){.todo-row{flex-wrap:wrap}.todo-row .qf{width:100%}.todo-row .qf .inp{flex:1;width:auto;max-width:none}}
   .stiles{display:grid;grid-template-columns:repeat(4,minmax(152px,1fr));gap:8px;overflow-x:auto;scrollbar-width:none}
   .stiles::-webkit-scrollbar{display:none}
-  .stile{--sc:#F4A7C4;position:relative;overflow:hidden;background:radial-gradient(120% 90% at 100% 0%,color-mix(in srgb,var(--sc) 22%,transparent),transparent 60%),var(--card2);border:1px solid color-mix(in srgb,var(--sc) 22%,var(--line));border-radius:16px;padding:12px 14px;min-width:0;display:flex;flex-direction:column;gap:6px;transition:transform .15s,border-color .15s}
-  .stile:hover{transform:translateY(-2px);border-color:color-mix(in srgb,var(--sc) 50%,var(--line))}
+  .stile{--sc:#F4A7C4;position:relative;overflow:hidden;background:radial-gradient(120% 90% at 100% 0%,color-mix(in srgb,var(--sc) 22%,transparent),transparent 60%),var(--card2);border:1px solid color-mix(in srgb,var(--sc) 22%,var(--line));border-radius:16px;padding:12px 14px;min-width:0;display:flex;flex-direction:column;gap:6px}
   .stile .ssrc,.stile .slab{font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .stile .ssrc{display:flex;align-items:center;gap:6px;color:var(--sc);font-size:10px;font-weight:700;letter-spacing:.09em;text-transform:uppercase}
   .stile .ssrc i{width:7px;height:7px;border-radius:50%;background:var(--sc);box-shadow:0 0 8px var(--sc);flex-shrink:0}
@@ -419,6 +418,28 @@
     .kpis{grid-template-columns:repeat(4,minmax(0,1fr))}
     .grid2{grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}
     .toast{bottom:32px}
+  }
+
+  /* Hover animations: only on devices with a mouse, so phones are not affected. */
+  @media (hover:hover) and (pointer:fine){
+    .gcard,.hbal,.hero,.rel,#addm button,.kpi[onclick],.card[onclick],.tag[onclick],.tag.fix,.relchip,.yr,.ybar,.cal .cd{transition:transform .18s cubic-bezier(.2,.8,.3,1),box-shadow .18s,border-color .18s,background .18s,color .15s}
+    .gcard:hover,.hbal:hover,.hero:hover,.kpi[onclick]:hover,.card[onclick]:hover,#addm button:hover{transform:translateY(-3px);box-shadow:0 10px 24px -12px rgba(244,167,196,.35);border-color:#4A3440}
+    .rel:hover{transform:translateX(3px);border-color:var(--line2)}
+    .list .item,.tl,.kv[onclick]{transition:padding .18s cubic-bezier(.2,.8,.3,1),background .18s;border-radius:10px}
+    .list .item:hover,.tl:hover,.kv[onclick]:hover{padding-left:10px;background:linear-gradient(90deg,var(--pinkT),transparent 75%)}
+    .list .item .title{transition:color .15s} .list .item:hover .title{color:var(--pink)}
+    table.songs tbody tr{transition:background .15s} table.songs tbody tr:hover{background:linear-gradient(90deg,var(--pinkT),var(--card2) 60%)}
+    .pill,.chip,.iconbtn,.seg button,.mseg button,.save,.plus,.draftbar button,.dplay{transition:transform .15s cubic-bezier(.2,.8,.3,1),filter .15s,border-color .15s,color .15s,background .15s}
+    .pill:hover,.chip:hover,.iconbtn:hover{transform:translateY(-1px);border-color:var(--pink);color:var(--text)}
+    .save:hover,.plus:hover{transform:translateY(-1px);filter:brightness(1.08)}
+    .plus:hover{transform:rotate(90deg) scale(1.06)}
+    .pill:active,.chip:active,.iconbtn:active,.save:active,.gcard:active,.hbal:active,#addm button:active{transform:scale(.97)}
+    .seg button:not(.on):hover,.mseg button:not(.on):hover{color:var(--text)}
+    .tag[onclick]:hover,.tag.fix:hover,.relchip:hover{transform:translateY(-1px);filter:brightness(1.15)}
+    .ybar:hover{transform:translateY(-2px)} .cal .cd:hover{transform:scale(1.06)}
+    a,.lnk,.copy,.ed{transition:color .15s,border-color .15s,opacity .15s} a:hover{opacity:.8}
+    nav.tab button .ic{transition:transform .2s cubic-bezier(.2,.8,.3,1)}
+    nav.tab button:hover{color:var(--soft)} nav.tab button:hover .ic{transform:translateY(-2px) scale(1.08)}
   }
 </style>
 </head>
