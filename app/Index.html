@@ -301,6 +301,7 @@
   nav.tab{position:fixed;left:0;right:0;bottom:0;height:72px;background:#131519;border-top:1px solid var(--line);display:flex;justify-content:space-around;align-items:center;padding-bottom:env(safe-area-inset-bottom);z-index:10}
   nav.tab button{background:none;border:0;color:var(--muted);display:flex;flex-direction:column;align-items:center;gap:4px;font-size:11px;min-width:56px;cursor:pointer}
   nav.tab button .ic{font-size:18px;line-height:1}
+  nav.tab button .ic svg{width:1.1em;height:1.1em;display:inline-block;vertical-align:-0.15em}
   nav.tab button.on{color:var(--pink)}
   nav.tab .brand,.desk{display:none}
   .toast{position:fixed;left:50%;bottom:92px;transform:translateX(-50%);background:var(--pink);color:#1C1016;font-weight:600;padding:12px 18px;border-radius:14px;font-size:15px;display:none;max-width:90%;z-index:50;box-shadow:0 8px 24px rgba(0,0,0,.4)}
@@ -565,7 +566,7 @@
     <button data-sub="expenses">Expenses</button>
     <button data-sub="balance">Balance</button>
   </div>
-  <button data-v="gigs"><span class="ic">▦</span>Gigs<span class="chev">›</span></button>
+  <button data-v="gigs"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2.5" width="6" height="11.5" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21.5M8.5 21.5h7"/></svg></span>Gigs<span class="chev">›</span></button>
   <div class="subnav desk" id="gi-subnav">
     <button data-sub="overview">Overview</button>
     <button data-sub="past">Past</button>
@@ -579,7 +580,7 @@
     <button data-sub="labels">Labels</button>
     <button data-sub="demos">Demos</button>
   </div>
-  <button data-v="artists"><span class="ic">☺</span>Contacts<span class="chev">›</span></button>
+  <button data-v="artists"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6"/><circle cx="17" cy="9" r="2.8"/><path d="M16 14.2c3.1-.4 5.5 1.7 5.5 5.3"/></svg></span>Contacts<span class="chev">›</span></button>
   <div class="subnav desk" id="co-subnav">
     <button data-sub="people">People</button>
     <button data-sub="artists">Artists</button>
