@@ -1693,7 +1693,8 @@
         '<div class="grow"><div class="eyebrow">' + esc(b.eyebrow || '') + '</div><div class="pk-t">' + esc(b.title) + '</div>' + (b.sub ? '<div class="small muted">' + b.sub + '</div>' : '') + '</div>' +
         '<button class="iconbtn" onclick="peekClose()" aria-label="Close">✕</button></div>' +
       (b.rows && b.rows.length ? '<div class="pk-rows">' + detailRows(b.rows) + '</div>' : '') +
-      '<button class="pill pk-open" onclick="peekOpen()">' + esc(b.open || 'Open page') + ' →</button></div>';
+      (b.dup ? '<div class="row" style="gap:8px"><button class="pill pk-open" style="flex:0 0 auto" onclick="peekClose();dupRow(' + b.dup + ')">⧉ Duplicate</button><button class="pill pk-open" style="flex:1" onclick="peekOpen()">' + esc(b.open || 'Open page') + ' →</button></div>'
+        : '<button class="pill pk-open" onclick="peekOpen()">' + esc(b.open || 'Open page') + ' →</button>') + '</div>';
     box.classList.add('on'); document.body.classList.add('peekopen');
   }
   function peekClose() { var box = $('peek'); if (box) box.classList.remove('on'); document.body.classList.remove('peekopen'); PK = null; }
@@ -1737,7 +1738,7 @@
       var inc = r.type === 'Income';
       return { eyebrow: String(r.type).toUpperCase(), title: (inc ? '+' : r.type === 'Expense' ? '-' : '') + eur(total(r)), sub: esc(r.desc || r.cat || ''),
         rows: [['Date', esc(shortDate(r.date))], [inc ? 'Payer' : 'Vendor', r.vendor ? nameLink(r.vendor, 'company') : ''], ['Category', esc([r.cat, r.sub].filter(Boolean).join(' · '))],
-          ['Related to', esc(String(r.related || '').replace(/^(Gig|Track|Release|Project): /, ''))], ['Gabri · Salvo', r.type === 'Settle-up' ? '' : eur(r.gabri || 0) + ' · ' + eur(r.salvo || 0)]], open: 'Open entry' };
+          ['Related to', esc(String(r.related || '').replace(/^(Gig|Track|Release|Project): /, ''))], ['Gabri · Salvo', r.type === 'Settle-up' ? '' : eur(r.gabri || 0) + ' · ' + eur(r.salvo || 0)]], open: 'Open entry', dup: r.row };
     }
     if (kind === 'proj') {
       c = projT(); r = c && c.rows.filter(function (x) { return x.row === key; })[0]; if (!r) return null;
@@ -3392,7 +3393,7 @@
     var inc = N.kind === 'Income', set = N.kind === 'Settle-up';
     var accent = set ? 'var(--soft)' : inc ? 'var(--pink)' : 'var(--blue)', tint = inc ? 'var(--pinkT)' : 'var(--blueT)';
     document.querySelectorAll('#n-kind button').forEach(function (b) { b.classList.toggle('on', b.dataset.k === N.kind); });
-    document.getElementById('n-title').textContent = N.row ? 'Edit entry' : 'New entry';
+    document.getElementById('n-title').textContent = N.row ? 'Edit entry' : N.dup ? 'Duplicate entry' : 'New entry';
     document.getElementById('n-del').classList.toggle('hidden', !N.row);
     document.querySelectorAll('#f-new .ns').forEach(function (el) { el.classList.toggle('hidden', set); });
     document.getElementById('n-gl').textContent = set ? 'Gabri paid Salvo (€)' : inc ? 'Gabri received (€)' : 'Gabri paid (€)';
@@ -3474,6 +3475,28 @@
     MS = 'form';
     show('new'); window.scrollTo(0, 0);
   }
+  // Duplicate: a new entry with everything copied except the date (today) and the receipt link. Nothing is saved until Save.
+  function dupRow(row) {
+    var r = D.rows.filter(function (x) { return x.row === row; })[0];
+    if (!r) return;
+    resetForm(); var blank = entrySnap();
+    N = { kind: ['Income', 'Expense', 'Settle-up'].indexOf(r.type) > -1 ? r.type : 'Expense', cat: r.cat, sub: r.sub, row: null, orig: null, dup: true };
+    $('n-g').value = r.gabri ? amt2(r.gabri) : '';
+    $('n-s').value = r.salvo ? amt2(r.salvo) : '';
+    $('n-date').value = today();
+    $('n-vendor').value = r.vendor || '';
+    $('n-desc').value = r.desc || '';
+    $('n-link').value = '';
+    $('n-notes').value = r.notes || '';
+    if (r.related) setRelated(r.related); else $('n-rel').value = '';
+    $('n-err').textContent = '';
+    renderForm();
+    entryBase = blank; // compared with an empty form, so the copy is kept as a draft until saved
+    saveEntryDraft();
+    MS = 'form';
+    show('new'); window.scrollTo(0, 0);
+    toast('Copied · check the date and amounts, then Save');
+  }
   // An entry opens read-only; the Edit button opens the form.
   var MS = null;
   function openEntry(row) { peek('entry', row); }
@@ -3491,7 +3514,7 @@
     var who = set ? (r.salvo > 0 ? 'Salvo → Gabri' : 'Gabri → Salvo') : '';
     return '<div class="stack fade" style="gap:14px">' +
       '<div class="row" style="justify-content:flex-start">' + (desktop ? '' : '<button class="iconbtn" onclick="goBack()" aria-label="Back">‹</button>') +
-        '<span class="tag" style="color:' + color + '">' + esc(set ? 'Settle-up' : r.type) + '</span><span style="margin-left:auto"></span><a href="#" class="elink" onclick="editRow(' + r.row + ');return false">Edit</a>' + (desktop ? '<button class="iconbtn" onclick="MS=null;renderMoney();navPush()" aria-label="Close">✕</button>' : '') + '</div>' +
+        '<span class="tag" style="color:' + color + '">' + esc(set ? 'Settle-up' : r.type) + '</span><span style="margin-left:auto"></span><a href="#" class="elink" onclick="dupRow(' + r.row + ');return false">Duplicate</a><a href="#" class="elink" style="margin-left:14px" onclick="editRow(' + r.row + ');return false">Edit</a>' + (desktop ? '<button class="iconbtn" onclick="MS=null;renderMoney();navPush()" aria-label="Close">✕</button>' : '') + '</div>' +
       '<div class="stack" style="gap:4px"><div class="s13 muted">' + esc(longDate(r.date)) + '</div><h1 style="font-size:24px">' + esc(set ? 'Settle-up · ' + who : (r.desc || r.cat || 'Entry')) + '</h1>' +
         '<div class="num" style="font-size:30px;color:' + color + '">' + (set ? '' : inc ? '+' : '-') + eur(total(r)) + '</div></div>' +
       '<div class="card stack" style="gap:0">' +
