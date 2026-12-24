@@ -272,6 +272,8 @@
   #namechoice .box{background:var(--card);border:1px solid var(--line2);border-radius:20px;padding:20px;max-width:420px;width:100%;display:flex;flex-direction:column;gap:10px}
   #namechoice .opt2{text-align:left;background:var(--card2);border:1px solid var(--line);border-radius:14px;padding:12px 14px;color:var(--text);font:inherit;cursor:pointer;display:flex;flex-direction:column;gap:3px}
   #namechoice .opt2:hover{border-color:var(--pink)} #namechoice .opt2 b{font-size:15px}
+  .mchips .chip.on{background:var(--pinkT);border-color:var(--pink);color:var(--pink);font-weight:600}
+  .mchips{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.mchips::-webkit-scrollbar{display:none}.mchips .chip{flex-shrink:0;height:32px;font-size:12.5px}
   #busy{position:fixed;inset:0;z-index:200;display:flex;align-items:center;justify-content:center;background:rgba(6,7,9,.35);opacity:0;pointer-events:none;transition:opacity .15s}
   #busy.on{opacity:1;pointer-events:auto}
   .busycard{display:flex;align-items:center;gap:12px;background:var(--card,#1E2026);border:1px solid var(--line);border-radius:14px;padding:14px 20px;font-weight:600;box-shadow:0 18px 50px rgba(0,0,0,.45)}
@@ -433,6 +435,9 @@
     .list .item,.tl,.kv[onclick]{transition:padding .18s cubic-bezier(.2,.8,.3,1),background .18s;border-radius:10px}
     .list .item:hover,.tl:hover,.kv[onclick]:hover{padding-left:10px;background:linear-gradient(90deg,var(--pinkT),transparent 75%)}
     .list .item .title{transition:color .15s} .list .item:hover .title{color:var(--pink)}
+    .list .item.mhead:hover{padding-left:0;background:none}
+    .list .item.hout:hover{background:linear-gradient(90deg,var(--blueT),transparent 75%)} .list .item.hout:hover .title{color:var(--blue)}
+    .list .item.hset:hover{background:linear-gradient(90deg,var(--grey),transparent 75%)} .list .item.hset:hover .title{color:var(--text)}
     table.songs tbody tr{transition:background .15s} table.songs tbody tr:hover{background:linear-gradient(90deg,var(--pinkT),var(--card2) 60%)}
     .pill,.chip,.iconbtn,.seg button,.mseg button,.save,.plus,.draftbar button,.dplay{transition:transform .15s cubic-bezier(.2,.8,.3,1),filter .15s,border-color .15s,color .15s,background .15s}
     .pill:hover,.chip:hover,.iconbtn:hover{transform:translateY(-1px);border-color:var(--pink);color:var(--text)}
@@ -466,6 +471,7 @@
         <div class="mtop"><div class="stack" style="gap:14px"><div class="card stack" id="m-year" style="gap:12px"></div><div class="card stack" id="m-years" style="gap:12px"></div></div>
         <div id="m-areas"></div></div>
         <div class="row"><h2 id="m-lhead">All movements</h2><span class="s13 muted" id="m-count"></span></div>
+        <div class="stack mfilt" id="m-filt" style="gap:8px"></div>
 
         <div class="list" id="m-list"></div>
       </div>
@@ -1129,14 +1135,14 @@
   function itemHtml(r) {
     if (r.type === 'Settle-up') {
       var fromS = r.salvo > 0;
-      return '<div class="item' + (MS && MS.row === r.row && desktop ? ' sel' : '') + '" onclick="openEntry(' + r.row + ')"><div class="dot" style="background:var(--grey);color:var(--soft)">⇄</div><div class="grow"><div class="title">Settle-up · ' + (fromS ? 'Salvo → Gabri' : 'Gabri → Salvo') + '</div><div class="small muted">' + esc(r.notes || 'Not income or expense') + '</div></div>' +
+      return '<div class="item hset' + (MS && MS.row === r.row && desktop ? ' sel' : '') + '" onclick="openEntry(' + r.row + ')"><div class="dot" style="background:var(--grey);color:var(--soft)">⇄</div><div class="grow"><div class="title">Settle-up · ' + (fromS ? 'Salvo → Gabri' : 'Gabri → Salvo') + '</div><div class="small muted">' + esc(r.notes || 'Not income or expense') + '</div></div>' +
         (desktop ? '<div class="mcol mcat">Settle-up</div><div class="mcol mven">—</div>' : '') +
         '<div style="min-width:110px"><div class="amt" style="color:var(--soft);text-align:right">' + eur(total(r)) + '</div><div class="small muted" style="text-align:right">' + dateY(r.date) + '</div></div></div>';
     }
     var inc = r.type === 'Income';
     var who = r.gabri && r.salvo ? 'Gabri ' + eur(r.gabri) + ' · Salvo ' + eur(r.salvo) : (r.gabri ? 'Gabri' : 'Salvo');
     var parts = [desktop ? '' : r.vendor, desktop ? '' : r.cat + (r.sub ? ' · ' + r.sub : ''), r.related.replace(/^(Gig|Track|Release|Project): /, ''), who].filter(Boolean);
-    return '<div class="item' + (MS && MS.row === r.row && desktop ? ' sel' : '') + '" onclick="openEntry(' + r.row + ')"><div class="dot" style="background:' + (inc ? 'var(--pinkT)' : 'var(--blueT)') + ';color:' + (inc ? 'var(--pink)' : 'var(--blue)') + '">' + (inc ? '↓' : '↑') + '</div>' +
+    return '<div class="item ' + (inc ? 'hin' : 'hout') + (MS && MS.row === r.row && desktop ? ' sel' : '') + '" onclick="openEntry(' + r.row + ')"><div class="dot" style="background:' + (inc ? 'var(--pinkT)' : 'var(--blueT)') + ';color:' + (inc ? 'var(--pink)' : 'var(--blue)') + '">' + (inc ? '↓' : '↑') + '</div>' +
       '<div class="grow"><div class="title">' + esc(r.desc || r.cat) + '</div><div class="small muted">' + esc(parts.join(' · ')) + '</div></div>' +
       (desktop ? '<div class="mcol mcat">' + esc([r.cat, r.sub].filter(Boolean).join(' · ') || '—') + '</div>' : '') +
       (desktop ? '<div class="mcol mven" onclick="var t=event.target.closest(\'[data-go]\');if(t){event.stopPropagation();peek(t.dataset.go,t.dataset.k)}">' + (r.vendor ? nameLink(r.vendor, 'company') : '—') + '</div>' : '') +
@@ -1840,6 +1846,16 @@
     document.getElementById('m-areas').innerHTML = areasHtml();
     renderMoneySide();
     if (filter !== 'All') rows = rows.filter(function (r) { return r.type === filter; });
+    // Filters under the title: year and category (only the ones that have entries).
+    var yrs = uniq(rows.map(function (r) { return r.date.slice(0, 4); }).filter(Boolean)).sort().reverse();
+    if (MFY !== 'All' && yrs.indexOf(MFY) < 0) MFY = 'All';
+    var inYear = MFY === 'All' ? rows : rows.filter(function (r) { return r.date.slice(0, 4) === MFY; });
+    var cats = uniq(inYear.map(function (r) { return r.type === 'Settle-up' ? 'Settle-up' : (r.cat || 'Uncategorised'); })).sort();
+    if (MFC !== 'All' && cats.indexOf(MFC) < 0) MFC = 'All';
+    var chipRow = function (list, cur, fn) { return '<div class="chips mchips">' + ['All'].concat(list).map(function (x) {
+      return '<button class="chip' + (x === cur ? ' on' : '') + '" data-v="' + esc(x) + '" onclick="' + fn + '(this.dataset.v)">' + esc(x === 'All' ? (fn === 'setMFY' ? 'All years' : 'All categories') : x) + '</button>'; }).join('') + '</div>'; };
+    $('m-filt').innerHTML = yrs.length > 1 || cats.length > 1 ? chipRow(yrs, MFY, 'setMFY') + chipRow(cats, MFC, 'setMFC') : '';
+    rows = inYear.filter(function (r) { return MFC === 'All' || (r.type === 'Settle-up' ? 'Settle-up' : (r.cat || 'Uncategorised')) === MFC; });
     rows = sorted(rows);
     $('m-lhead').textContent = filter === 'Income' ? 'All income' : filter === 'Expense' ? 'All expenses' : 'All movements';
     $('m-count').textContent = rows.length + ' entr' + (rows.length === 1 ? 'y' : 'ies');
@@ -1851,6 +1867,9 @@
       (rows.length > MLIM ? '<button class="pill" style="margin:14px auto 0;display:block" onclick="MLIM+=50;renderMoney()">Show ' + Math.min(50, rows.length - MLIM) + ' more · ' + (rows.length - MLIM) + ' left</button>' : '');
   }
   var MLIM = 50; // entries shown in the list; "Show more" adds 50
+  var MFY = 'All', MFC = 'All'; // list filters: year, category
+  function setMFY(v) { MFY = v; MLIM = 50; renderMoney(); }
+  function setMFC(v) { MFC = v; MLIM = 50; renderMoney(); }
   function shiftMonth(n) { month = new Date(month.getFullYear(), month.getMonth() + n, 1); renderMoney(); }
   function shiftYear(n) { month = new Date(month.getFullYear() + n, month.getMonth(), 1); renderMoney(); }
   function pickMonth(m) { month = new Date(month.getFullYear(), m, 1); renderMoney(); }
