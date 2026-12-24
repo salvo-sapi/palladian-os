@@ -157,6 +157,8 @@ function readStats_() {
     const pv = ps.getRange(2, 1, ps.getLastRow() - 1, 5).getValues().filter(function (r) { return r[0] !== ''; });
     const newest = pv.reduce(function (m, r) { const d = iso_(r[0]); return d > m ? d : m; }, '');
     out.platforms = pv.filter(function (r) { return iso_(r[0]) === newest; }).map(function (r) { return { platform: String(r[1]), metric: String(r[2]), value: r[3], note: String(r[4]) }; });
+    const before = pv.reduce(function (m, r) { const d = iso_(r[0]); return d < newest && d > m ? d : m; }, '');
+    out.prevPlatforms = before ? pv.filter(function (r) { return iso_(r[0]) === before; }).map(function (r) { return { platform: String(r[1]), metric: String(r[2]), value: r[3] }; }) : [];
   }
   return out;
 }

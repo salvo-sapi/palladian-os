@@ -263,6 +263,7 @@
   @media (min-width:900px){ #peek{align-items:center} #peek .pk{border-radius:20px;padding:20px} }
   @media (min-width:900px){ #v-new{max-width:720px} #v-side > .stack{max-width:860px} #v-side .art{max-width:280px;max-height:280px} }
   .sdot{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:7px;vertical-align:1px;flex:none}
+  .sdelta{font-size:12px;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.sdelta.up{color:#7FD8A6}.sdelta.down{color:#FF9B8E}
   #busy{position:fixed;inset:0;z-index:200;display:flex;align-items:center;justify-content:center;background:rgba(6,7,9,.35);opacity:0;pointer-events:none;transition:opacity .15s}
   #busy.on{opacity:1;pointer-events:auto}
   .busycard{display:flex;align-items:center;gap:12px;background:var(--card,#1E2026);border:1px solid var(--line);border-radius:14px;padding:14px 20px;font-weight:600;box-shadow:0 18px 50px rgba(0,0,0,.45)}
@@ -1414,17 +1415,23 @@
     var st = D.stats; if (!st || !st.last) return '';
     var col = function (re) { for (var i = 0; i < st.cols.length; i++) if (re.test(st.cols[i])) return i; return -1; };
     // Every tile has the same 3 lines: source, number (+ change since last copy), label.
+    // Under each number: the change since the previous copy (▲ up, ▼ down, = same).
+    var since = st.prev && st.prev[0] ? shortDate(String(st.prev[0])) : '';
     var mk = function (source, label, v, prev) {
       if (v === '' || v == null) return '';
-      var d = prev !== null && prev !== undefined && prev !== '' && isFinite(Number(prev)) ? Number(v) - Number(prev) : 0;
-      return '<div class="stile"><div class="ssrc">' + esc(source) + '</div><div class="snum"><span class="num">' + shortNum(v) + '</span>' +
-        (d ? '<span class="small ' + (d > 0 ? 'in' : 'out') + '">' + (d > 0 ? '▲' : '▼') + shortNum(Math.abs(d)) + '</span>' : '') + '</div><div class="slab">' + esc(label) + '</div></div>';
+      var nn = function (x) { return typeof x === 'number' ? x : Number(String(x).replace(/[,\s]/g, '').replace(/\.$/, '')); };
+      var has = prev !== null && prev !== undefined && prev !== '' && isFinite(nn(prev)) && isFinite(nn(v)), d = has ? nn(v) - nn(prev) : 0;
+      var chg = !has ? '<div class="sdelta muted">&nbsp;</div>' : '<div class="sdelta ' + (d > 0 ? 'up' : d < 0 ? 'down' : 'muted') + '">' + (d > 0 ? '▲ +' + shortNum(d) : d < 0 ? '▼ −' + shortNum(-d) : '= no change') + '</div>';
+      return '<div class="stile"><div class="ssrc">' + esc(source) + '</div><div class="snum"><span class="num">' + shortNum(v) + '</span></div>' + chg + '<div class="slab">' + esc(label) + '</div></div>';
     };
     var tile = function (source, label, re) { var i = col(re); return i < 0 ? '' : mk(source, label, st.last[i], st.prev ? st.prev[i] : null); };
-    var pf = function (source, label, platform, metric) { var x = (st.platforms || []).filter(function (p) { return p.platform === platform && p.metric === metric; })[0]; return x ? mk(source, label, x.value, null) : ''; };
+    var pf = function (source, label, platform, metric) {
+      var f = function (l) { return (l || []).filter(function (p) { return p.platform === platform && p.metric === metric; })[0]; };
+      var x = f(st.platforms), y = f(st.prevPlatforms); return x ? mk(source, label, x.value, y ? y.value : null) : '';
+    };
     var top = st.last[col(/top tracks/i)] || '', first = String(top).split(' · ')[0];
     var date = st.last[0] ? fmtDate(st.last[0]) : '';
-    return '<div class="card stack" style="gap:12px"><div class="hhead"><h2>Stats</h2><a href="https://songstats.com/artist/w5smp72f/palladian?source=overview" target="_blank" rel="noopener">Songstats · ' + esc(date) + '</a></div>' +
+    return '<div class="card stack" style="gap:12px"><div class="hhead"><h2>Stats</h2><a href="https://songstats.com/artist/w5smp72f/palladian?source=overview" target="_blank" rel="noopener">Songstats · ' + esc(date) + '</a></div>' + (since ? '<div class="small muted" style="margin-top:-6px">▲▼ change since ' + esc(since) + '</div>' : '') +
       '<div class="stiles">' +
         tile('Spotify', 'Listeners / mo', /monthly listeners/i) + pf('Spotify', 'Followers', 'Spotify', 'Followers') +
         tile('Total', 'Followers', /^followers/i) + tile('Total', 'Playlists', /^playlists/i) + tile('Total', 'Playlist reach', /playlist reach/i) +
