@@ -240,8 +240,8 @@ function vendorCompany_(e) {
   const n = String(e && e.vendor || '').trim(); if (!n || e.type === 'Settle-up') return;
   const has = function (tab, cols) { const sh = sheet_(tab); if (!sh || sh.getLastRow() < 2) return false; const h = headers_(sh);
     return sh.getRange(2, 1, sh.getLastRow() - 1, sh.getLastColumn()).getValues().some(function (r) {
-      return cols.some(function (c) { return h[c] !== undefined && String(r[h[c]] || '').split(c === 'Also known as' ? ',' : '\u0000').some(function (x) { return x.trim().toLowerCase() === n.toLowerCase(); }); }); }); };
-  if (has('Companies', ['Company', 'Also known as']) || has('Contacts', ['Name']) || has('Artists', ['Artist'])) return;
+      return cols.some(function (c) { return h[c] !== undefined && String(r[h[c]] || '').split(c === 'Also known as' ? ',' : '\u0000').some(function (x) { return akaClean_(x).toLowerCase() === n.toLowerCase(); }); }); }); };
+  if (has('Companies', ['Company', 'Also known as']) || has('Contacts', ['Name']) || has('Artists', ['Artist', 'Also known as'])) return;
   addNames_([{ tab: 'Companies', name: n, note: 'Added from Finances' }]);
 }
 
@@ -419,8 +419,11 @@ function splitNames_(v) { return String(v || '').split(/\s*,\s*|\s+&\s+|\s+feat\
 // The artist itself as label (PALLADIAN, "PINES and Akacia") is a self-release: no label company is created.
 function selfRelease_(l) {
   if (/^self[- ]?releas/i.test(l)) return true;
-  const sh = sheet_('Artists'), h = sh ? headers_(sh).Artist : undefined, last = sh ? sh.getLastRow() : 0;
-  const names = {}; if (h !== undefined && last > 1) sh.getRange(2, h + 1, last - 1, 1).getValues().forEach(function (r) { names[String(r[0]).trim().toLowerCase()] = 1; });
+  const sh = sheet_('Artists'), hh = sh ? headers_(sh) : {}, h = hh.Artist, ak = hh['Also known as'], last = sh ? sh.getLastRow() : 0;
+  const names = {}; if (h !== undefined && last > 1) sh.getRange(2, 1, last - 1, sh.getLastColumn()).getValues().forEach(function (r) {
+    names[String(r[h]).trim().toLowerCase()] = 1;
+    if (ak !== undefined) String(r[ak] || '').split(',').forEach(function (x) { x = akaClean_(x); if (x) names[x.toLowerCase()] = 1; });
+  });
   const parts = String(l).split(/\s*(?:,|&|\band\b|\bx\b|\bfeat\.?)\s*/i).filter(String);
   return parts.length > 0 && parts.every(function (p) { p = p.trim().toLowerCase(); return p === 'palladian' || names[p]; });
 }
@@ -439,8 +442,8 @@ function recordNames_(name, values) {
   if (name === 'Projects' && values.Partner) {
     // a partner already known as an artist or label stays there; anyone else goes to Contacts
     const n = String(values.Partner).trim(), known = function (tab, col) { try { const sh = sheet_(tab), h = headers_(sh)[col], last = sh.getLastRow();
-      return h !== undefined && last > 1 && sh.getRange(2, h + 1, last - 1, 1).getValues().some(function (r) { return String(r[0]).trim().toLowerCase() === n.toLowerCase(); }); } catch (e) { return false; } };
-    if (n && !known('Artists', 'Artist') && !known('Companies', 'Company') && !known('Contacts', 'Name')) add.push({ tab: 'Companies', name: n, type: values.Type === 'Brand deal' ? 'Brand' : '', note: 'Added from the project ' + (values.Project || '') });
+      return h !== undefined && last > 1 && sh.getRange(2, h + 1, last - 1, 1).getValues().some(function (r) { return String(r[0]).split(col === 'Also known as' ? ',' : '\u0000').some(function (x) { return akaClean_(x).toLowerCase() === n.toLowerCase(); }); }); } catch (e) { return false; } };
+    if (n && !known('Artists', 'Artist') && !known('Artists', 'Also known as') && !known('Companies', 'Company') && !known('Companies', 'Also known as') && !known('Contacts', 'Name')) add.push({ tab: 'Companies', name: n, type: values.Type === 'Brand deal' ? 'Brand' : '', note: 'Added from the project ' + (values.Project || '') });
   }
   // A person linked in Roles is a real person: make sure they're in Contacts.
   if (name === 'Roles' && values.Person) {
@@ -501,6 +504,9 @@ function changedFields_(sh, t, row, orig, values, keyCol) {
 }
 
 function updateRecord(name, row, orig, values) {
+  // __keepOld: an artist or company got a new name. Past items keep the name they were printed with
+  // (the old name moved to "Also known as"); only who-works-where (Roles) follows the new name.
+  const keepOld = !!(values && values.__keepOld); if (values) delete values.__keepOld;
   return withLock_(function () {
     const t = table_(name), sh = sheet_(name);
     const ch = changedFields_(sh, t, row, orig, values, KEY_COL[name] || (name === 'Gigs' ? 'Date' : 'Title'));
@@ -525,11 +531,22 @@ function updateRecord(name, row, orig, values) {
       if (oldGig && newGig && oldGig !== newGig) renameEverywhere_('Gigs', oldGig, newGig);
     }
     // A renamed track or release keeps its links: tracklists, splits and money follow the new name.
-    if (oldTitle && values[keyCol] && String(values[keyCol]).trim() !== oldTitle) renameEverywhere_(name, oldTitle, String(values[keyCol]).trim());
+    if (oldTitle && values[keyCol] && String(values[keyCol]).trim() !== oldTitle) {
+      if (keepOld) renameRolesOnly_(oldTitle, String(values[keyCol]).trim());
+      else renameEverywhere_(name, oldTitle, String(values[keyCol]).trim());
+    }
     SpreadsheetApp.flush();
     return true;
   });
 }
+
+function renameRolesOnly_(oldT, newT) {
+  const sh = sheet_('Roles'); if (!sh || sh.getLastRow() < 2) return; const c = headers_(sh).At; if (c === undefined) return;
+  const rg = sh.getRange(2, c + 1, sh.getLastRow() - 1, 1), v = rg.getValues(); let ch = false;
+  v.forEach(function (r) { if (String(r[0]).trim() === oldT) { r[0] = newT; ch = true; } }); if (ch) rg.setValues(v);
+}
+// "Old Name (until 2023)" → "Old Name": the note in brackets is for people, not for matching.
+function akaClean_(x) { return String(x || '').replace(/\s*\([^)]*\)\s*$/, '').trim(); }
 
 function renameEverywhere_(name, oldT, newT) {
   const tab = function (n) { const ss = SpreadsheetApp.getActiveSpreadsheet(); return n === 'Money' ? (ss.getSheetByName('Finances') || ss.getSheetByName('Money')) : ss.getSheetByName(n); };
@@ -598,7 +615,7 @@ function addNames_(list) {
     if (!known[tabName]) { const sh0 = sheet_(tabName), h = headers_(sh0), k = h[keyOf[tabName]], a = h['Also known as'], last = sh0.getLastRow(); known[tabName] = {};
       if (k !== undefined && last > 1) sh0.getRange(2, 1, last - 1, sh0.getLastColumn()).getValues().forEach(function (r) {
         known[tabName][String(r[k]).trim().toLowerCase()] = 1;
-        if (a !== undefined) String(r[a] || '').split(',').forEach(function (x) { if (x.trim()) known[tabName][x.trim().toLowerCase()] = 1; });
+        if (a !== undefined) String(r[a] || '').split(',').forEach(function (x) { x = akaClean_(x); if (x) known[tabName][x.toLowerCase()] = 1; });
       }); }
     return known[tabName];
   };

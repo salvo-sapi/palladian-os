@@ -267,6 +267,11 @@
   @media (min-width:900px){ #peek{align-items:center} #peek .pk{border-radius:20px;padding:20px} }
   @media (min-width:900px){ #v-new{max-width:720px} #v-side > .stack{max-width:860px} #v-side .art{max-width:280px;max-height:280px} }
   .sdot{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:7px;vertical-align:1px;flex:none}
+  .nowtag{font-size:11px;color:var(--muted);background:var(--grey);border-radius:99px;padding:1px 7px;white-space:nowrap;vertical-align:1px}
+  #namechoice{position:fixed;inset:0;z-index:80;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:20px}
+  #namechoice .box{background:var(--card);border:1px solid var(--line2);border-radius:20px;padding:20px;max-width:420px;width:100%;display:flex;flex-direction:column;gap:10px}
+  #namechoice .opt2{text-align:left;background:var(--card2);border:1px solid var(--line);border-radius:14px;padding:12px 14px;color:var(--text);font:inherit;cursor:pointer;display:flex;flex-direction:column;gap:3px}
+  #namechoice .opt2:hover{border-color:var(--pink)} #namechoice .opt2 b{font-size:15px}
   #busy{position:fixed;inset:0;z-index:200;display:flex;align-items:center;justify-content:center;background:rgba(6,7,9,.35);opacity:0;pointer-events:none;transition:opacity .15s}
   #busy.on{opacity:1;pointer-events:auto}
   .busycard{display:flex;align-items:center;gap:12px;background:var(--card,#1E2026);border:1px solid var(--line);border-radius:14px;padding:14px 20px;font-weight:600;box-shadow:0 18px 50px rgba(0,0,0,.45)}
@@ -821,7 +826,7 @@
   var CHK_NEW = {}; // names confirmed as new this session: kind|name
   var CHK_TAB = { artist: 'Artists', contact: 'Contacts', label: 'Companies', partner: 'the Sheet', company: 'Companies' };
   function chkPool(kind) {
-    if (kind === 'artist') return colVals('Artists', 'Artist').concat(['PALLADIAN']);
+    if (kind === 'artist') { var A = T('Artists'); return colVals('Artists', 'Artist').concat(['PALLADIAN'], A ? A.rows.reduce(function (o, r) { return o.concat(akaList(A, r)); }, []) : []); }
     if (kind === 'contact') return colVals('Contacts', 'Name');
     if (kind === 'partner') return uniq(colVals('Contacts', 'Name').concat(colVals('Artists', 'Artist'), companyNames()));
     if (kind === 'company') return companyNames();
@@ -1388,8 +1393,13 @@
       values[c.name] = v;
     }
     if ('Title' in values && !values.Title) { err.textContent = 'The title can\'t be empty.'; return; }
-    var keyCol = { Artists: 'Artist', Labels: 'Label', Contacts: 'Name' }[EI.table] || 'Title';
+    var keyCol = { Artists: 'Artist', Labels: 'Label', Contacts: 'Name', Companies: 'Company' }[EI.table] || 'Title';
     var oldT = String(val(t, rec, keyCol) || ''), newT = values[keyCol];
+    if (needsNameChoice(EI.table, oldT, newT)) {
+      if (!EI.nameChoice) return nameChoice(oldT, String(newT), function (keep) { EI.nameChoice = keep ? 'keep' : 'fix'; saveEdit(btn); });
+      if (EI.nameChoice === 'keep') keepOldName(t, values, val(t, rec, 'Also known as'), oldT);
+      EI.nameChoice = null;
+    }
     if (keyCol !== 'Title' && keyCol in values && !values[keyCol]) { err.textContent = 'The ' + keyCol.toLowerCase() + ' can\'t be empty.'; return; }
     if (EI.table === 'Tracks' && EX) {
       var sOut = [], bad = '';
@@ -1422,7 +1432,7 @@
       });
     }
     serverCall('updateRecord', [EI.table, EI.row, rec.v, values], btn, err, (SINGULAR[EI.table] || 'Entry').replace(/^./, function (x) { return x.toUpperCase(); }) + ' saved', view, function () {
-      EI = null; if (newT && newT !== oldT) { sideStack.forEach(function (x) { if (x.key === oldT) x.key = newT; }); if (MU.filter && MU.filter.name === oldT) MU.filter.name = newT; }
+      EI = null; if (newT && newT !== oldT) { sideStack.forEach(function (x) { if (x.key === oldT) x.key = newT; }); if (MU.filter && MU.filter.name === oldT) MU.filter.name = newT; if (CUR_CO === oldT) CUR_CO = newT; }
     });
   }
   function muLayout(l) { MU.layout = l; try { localStorage.setItem('pos:discoLayout', l); } catch (e) {} MU.tab = 'disco'; MU.filter = null; show('music'); }
@@ -1538,7 +1548,8 @@
   // Artist / label pages: projects with them as the partner.
   function projectsWithHtml(name) {
     var p = projT(); if (!p) return '';
-    var rows = p.rows.filter(function (r) { return norm(val(p, r, 'Partner')) === norm(name); }).sort(projSort(p));
+    var ks = artistRec(name) ? artistKeys(name) : (function () { var o = {}; o[norm(name)] = 1; var cr = companyRec(name); if (cr) { o[norm(val(coT(), cr, 'Company'))] = 1; akaList(coT(), cr).forEach(function (x) { o[norm(x)] = 1; }); } return o; })();
+    var rows = p.rows.filter(function (r) { return ks[norm(val(p, r, 'Partner'))]; }).sort(projSort(p));
     if (!rows.length) return '';
     return '<div class="row" style="margin-top:8px"><h2>Projects</h2><span class="s13 muted" style="margin-right:auto;margin-left:10px">' + rows.length + '</span></div><div class="list">' + rows.map(function (r) { return projItem(p, r); }).join('') + '</div>';
   }
@@ -1547,7 +1558,12 @@
   // Companies: one row each; "Also known as" lists other spellings (as typed in Finances, gigs…), so every one of them links here.
   var CUR_CO = '', CUR_PE = '', CTAB = 'people';
   function coT() { return T('Companies'); }
-  function akaList(c, r) { return String(val(c, r, 'Also known as') || '').split(',').map(function (x) { return x.trim(); }).filter(Boolean); }
+  // "Also known as": other names, comma separated. "Old name (until 2023)" marks a former name; the bracket is only a note.
+  function akaClean(x) { return String(x || '').replace(/\s*\([^)]*\)\s*$/, '').trim(); }
+  function akaRaw(c, r) { return String(val(c, r, 'Also known as') || '').split(',').map(function (x) { return x.trim(); }).filter(Boolean); }
+  function akaList(c, r) { return akaRaw(c, r).map(akaClean).filter(Boolean); }
+  // The raw entry ("Old (until 2023)") for a name, when that name is a former name of this record.
+  function akaPast(c, r, n) { var k = norm(n); return akaRaw(c, r).filter(function (x) { return norm(akaClean(x)) === k && /\(/.test(x); })[0] || ''; }
   function companyRec(name) {
     var c = coT(), k = norm(name); if (!c || !k) return null;
     return c.rows.filter(function (r) { return norm(val(c, r, 'Company')) === k; })[0] ||
@@ -1566,8 +1582,12 @@
   }
   function nameLink(n, prefer) {
     n = String(n || '').trim(); if (!n) return '';
-    var k = nameKind(n, prefer), shown = k === 'company' ? String(val(coT(), companyRec(n), 'Company')) : n;
-    return k ? '<span class="lnk" data-go="' + k + '" data-k="' + esc(shown) + '">' + esc(shown) + '</span>' : esc(n);
+    var k = nameKind(n, prefer), cr = k === 'company' ? companyRec(n) : null;
+    // A former name (marked "(until …)") stays as printed and links to the record under its name today.
+    var now = k === 'artist' ? artistNow(n) : cr ? String(val(coT(), cr, 'Company')) : n;
+    var past = norm(now) !== norm(n) && (k === 'artist' ? !!akaPast(T('Artists'), artistRec(n), n) : cr ? !!akaPast(coT(), cr, n) : false);
+    var shown = past ? n : now;
+    return k ? '<span class="lnk" data-go="' + k + '" data-k="' + esc(now) + '">' + esc(shown) + '</span>' + (past ? ' <span class="nowtag">now ' + esc(now) + '</span>' : '') : esc(n);
   }
   function entityRow(n, label) {
     var k = nameKind(n, label === 'Promoter' ? 'company' : 'person'), ini = String(n).trim().charAt(0).toUpperCase() || '?';
@@ -1592,7 +1612,7 @@
   function detailRows(pairs) { return pairs.filter(function (p) { return p[1] !== '' && p[1] != null; }).map(function (p) { return '<div class="kv"><span>' + p[0] + '</span><span style="color:var(--text);text-align:right">' + p[1] + '</span></div>'; }).join(''); }
   function webLink(u) { u = String(u || '').trim(); if (!u) return ''; var h = /^https?:/.test(u) ? u : 'https://' + u; return '<a href="' + esc(h) + '" target="_blank" rel="noopener">' + esc(u.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '')) + ' ↗</a>'; }
 
-  function openByGo(go, k) { if (go === 'company' || go === 'label') openCompany(k); else if (go === 'person') openPerson(k); else if (go === 'artist') { if (!MU.filter) MU.prevTab = MU.tab === 'overview' ? 'disco' : MU.tab; MU.filter = { type: 'artist', name: k }; show('music'); window.scrollTo(0, 0); } }
+  function openByGo(go, k) { if (go === 'company' || go === 'label') openCompany(k); else if (go === 'person') openPerson(k); else if (go === 'artist') { if (!MU.filter) MU.prevTab = MU.tab === 'overview' ? 'disco' : MU.tab; MU.filter = { type: 'artist', name: artistNow(k) }; show('music'); window.scrollTo(0, 0); } }
   function openCompany(name) { CUR_CO = name; show('company'); window.scrollTo(0, 0); }
   function renderCompany() {
     var el = $('v-company'), c = coT(), r = companyRec(CUR_CO), name = r ? String(val(c, r, 'Company')) : CUR_CO;
@@ -1601,7 +1621,7 @@
       esc(r && val(c, r, 'Type') ? String(val(c, r, 'Type')).toUpperCase() : 'COMPANY') + '</div><h1 style="margin:0">' + esc(name) + '</h1></div>' +
       (r ? '<a href="#" class="elink" onclick="editRecord(\'Companies\',' + r.row + ',\'company\');return false">Edit</a>' : (c ? '<a href="#" class="elink" data-n="' + esc(name) + '" onclick="addRec(\'Companies\',{Company:this.dataset.n});return false">+ Add to Companies</a>' : '')) + '</div>';
     var det = r ? detailRows([
-      ['Legal name', esc(val(c, r, 'Legal name'))], ['Also known as', esc(akaList(c, r).join(', '))], ['VAT / ID', esc(val(c, r, 'VAT / company ID'))],
+      ['Legal name', esc(val(c, r, 'Legal name'))], ['Also known as', esc(akaRaw(c, r).join(', '))], ['VAT / ID', esc(val(c, r, 'VAT / company ID'))],
       ['Billing address', esc(val(c, r, 'Billing address'))], ['Based in', esc([val(c, r, 'City'), val(c, r, 'Country')].filter(Boolean).join(', '))],
       ['Email', val(c, r, 'Email') ? '<a href="mailto:' + esc(val(c, r, 'Email')) + '">' + esc(val(c, r, 'Email')) + '</a>' : ''], ['Website', webLink(val(c, r, 'Website'))],
       ['IPI', esc([val(c, r, 'IPI'), val(c, r, 'Collecting society')].filter(Boolean).join(' · '))], ['Notes', esc(val(c, r, 'Notes'))]]) : '';
@@ -1646,7 +1666,7 @@
   }
   // Artist: members are the people with the role Member there (or, until moved, the names in "Members (real names)").
   function artistMembers(name) {
-    var R = T('Roles'), list = rolesWhere('At', name).filter(function (x) { return /member/i.test(val(R, x, 'Role')); }).map(function (x) { return String(val(R, x, 'Person')); });
+    var R = T('Roles'), list = Object.keys(artistKeys(name)).reduce(function (o, k) { return o.concat(rolesWhere('At', k)); }, []).filter(function (x) { return /member/i.test(val(R, x, 'Role')); }).map(function (x) { return String(val(R, x, 'Person')); });
     var a = artistRec(name); if (!list.length && a) list = people(val(T('Artists'), a, 'Members (real names)'));
     return list;
   }
@@ -1659,6 +1679,7 @@
   /* ---------- quick view: every click opens a small pop-up; "Open" goes to the full page ---------- */
   var PK = null;
   function peek(kind, key) {
+    if (kind === 'artist') key = artistNow(key);
     var b = peekBody(kind, key); if (!b) return peekOpen(kind, key);
     PK = { kind: kind, key: key };
     var box = $('peek'); if (!box) { box = document.createElement('div'); box.id = 'peek'; box.onclick = function (e) { if (e.target === box) peekClose(); }; document.body.appendChild(box); }
@@ -1680,7 +1701,7 @@
     if (kind === 'proj') return openProjPage(key);
     if (kind === 'company') return openCompany(key);
     if (kind === 'person') return openPerson(key);
-    if (kind === 'artist') { if (!MU.filter) MU.prevTab = MU.tab === 'overview' ? 'disco' : MU.tab; MU.filter = { type: 'artist', name: key }; if (view !== 'music') show('music'); else { renderMusicMain(); navPush(); } window.scrollTo(0, 0); }
+    if (kind === 'artist') { if (!MU.filter) MU.prevTab = MU.tab === 'overview' ? 'disco' : MU.tab; MU.filter = { type: 'artist', name: artistNow(key) }; if (view !== 'music') show('music'); else { renderMusicMain(); navPush(); } window.scrollTo(0, 0); }
   }
   function cnt(n, one) { return n ? n + ' ' + one + (n === 1 ? '' : 's') : ''; }
   function peekBody(kind, key) {
@@ -1718,10 +1739,10 @@
         rows: [['Partner', val(c, r, 'Partner') ? nameLink(val(c, r, 'Partner'), 'company') : ''], ['Fee', val(c, r, 'Fee (€)') ? eur(val(c, r, 'Fee (€)')) : ''], ['Deadline', val(c, r, 'Deadline') ? esc(shortDate(String(val(c, r, 'Deadline')))) : ''], ['Next step', esc(val(c, r, 'Next step') || '')]], open: 'Open project' };
     }
     if (kind === 'artist') {
-      var mem = artistMembers(key), ci0 = collabIndex().filter(function (x) { return norm(x.name) === norm(key); })[0] || { nr: 0, nt: 0 };
-      var g = T('Gigs'), ng = g && ci(g, 'With') > -1 ? g.rows.filter(function (x) { return people(val(g, x, 'With')).some(function (p) { return norm(p) === norm(key); }); }).length : 0;
+      var mem = artistMembers(key), ci0 = collabIndex().filter(function (x) { return norm(x.name) === norm(key); })[0] || { nr: 0, nt: 0 }, ks = artistKeys(key);
+      var g = T('Gigs'), ng = g && ci(g, 'With') > -1 ? g.rows.filter(function (x) { return people(val(g, x, 'With')).some(function (p) { return ks[norm(p)]; }); }).length : 0;
       var a = artistRec(key), ig = a ? String(val(T('Artists'), a, 'Instagram') || '').replace(/^@/, '') : '';
-      return { eyebrow: 'ARTIST', title: key, sub: '',
+      return { eyebrow: 'ARTIST', title: key, sub: a && akaRaw(T('Artists'), a).length ? 'Also known as ' + esc(akaRaw(T('Artists'), a).join(', ')) : '',
         rows: [['Based in', esc(artistBasedIn(key))], ['Members', mem.map(function (n) { return nameLink(n, 'person'); }).join(', ')], ['Together', esc([cnt(ci0.nr, 'release'), cnt(ci0.nt, 'song'), cnt(ng, 'gig')].filter(Boolean).join(' · '))],
           ['Instagram', ig ? '<a href="https://instagram.com/' + esc(ig) + '" target="_blank" rel="noopener">@' + esc(ig) + '</a>' : '']], open: 'Open artist' };
     }
@@ -2523,7 +2544,7 @@
   function collabIndex() {
     var rt = relT(), tr = trkT(), ours = ourNames(), idx = {};
     var add = function (name, kind, key) {
-      var k = name.toLowerCase(); if (!name || ours[k]) return;
+      name = artistNow(name); var k = name.toLowerCase(); if (!name || ours[k]) return;
       var e = idx[k] = idx[k] || { name: name, rel: {}, trk: {} }; e[kind][key] = 1;
     };
     rt.rows.forEach(function (r) { people(val(rt, r, 'Artist')).forEach(function (p) { add(p, 'rel', val(rt, r, 'Title')); }); });
@@ -2623,7 +2644,7 @@
   function arRole(b) { ARF = b.dataset.r; document.querySelectorAll('#ar-role button').forEach(function (x) { x.classList.toggle('on', x === b); }); $('mu-results').innerHTML = artistsListHtml(); }
   function artistsIndex() {
     var a = T('Artists'), g = T('Gigs'), idx = {}, ours = ourNames();
-    var get = function (n) { n = String(n || '').trim(); var k = n.toLowerCase(); if (!n || ours[k]) return null; return idx[k] = idx[k] || { name: n, nr: 0, nt: 0, ng: 0, role: '', mem: '', tags: {} }; };
+    var get = function (n) { n = artistNow(n); var k = n.toLowerCase(); if (!n || ours[k]) return null; return idx[k] = idx[k] || { name: n, nr: 0, nt: 0, ng: 0, role: '', mem: '', tags: {} }; };
     if (a) a.rows.forEach(function (r) { var e = get(val(a, r, 'Artist')); if (e) { e.role = String(val(a, r, 'Role') || ''); e.mem = String(val(a, r, 'Members (real names)') || ''); } });
     collabIndex().forEach(function (c) { var e = get(c.name); if (e) { e.nr = c.nr; e.nt = c.nt; } });
     // What they are to us, from the songs themselves (one artist can be several): remixed us, we remixed them, made a song together.
@@ -2642,7 +2663,8 @@
     var q = norm(MQ.artists), all = artistsIndex();
     var list = all.filter(function (e) {
       if (ARF !== 'All' && !e.tags[ARF]) return false;
-      return !q || norm(e.name).indexOf(q) > -1 || norm(e.mem).indexOf(q) > -1;
+      var ar = artistRec(e.name);
+      return !q || norm(e.name).indexOf(q) > -1 || norm(e.mem).indexOf(q) > -1 || (ar && norm(val(T('Artists'), ar, 'Also known as')).indexOf(q) > -1);
     });
     if (!list.length) return '<div class="muted s13" style="margin-top:12px">No artists found.</div>';
     return '<div class="s13 muted" style="margin-top:4px">' + list.length + ' artist' + (list.length === 1 ? '' : 's') + '</div><div class="list">' + list.map(function (e) {
@@ -2695,16 +2717,16 @@
   // Gigs shared with an artist: their name is in the gig's "With" list.
   function gigsWithHtml(name) {
     var g = T('Gigs'); if (!g || ci(g, 'With') < 0) return '';
-    var k = name.toLowerCase(), today = new Date().toISOString().slice(0, 10);
-    var rows = g.rows.filter(function (r) { return people(val(g, r, 'With')).some(function (p) { return p.toLowerCase() === k; }); })
+    var ks = artistKeys(name), today = new Date().toISOString().slice(0, 10);
+    var rows = g.rows.filter(function (r) { return people(val(g, r, 'With')).some(function (p) { return ks[norm(p)]; }); })
       .sort(function (a, b) { return String(val(g, a, 'Date')) < String(val(g, b, 'Date')) ? 1 : -1; });
     if (!rows.length) return '';
     return '<div class="row" style="margin-top:8px"><h2>Gigs together</h2><span class="s13 muted" style="margin-right:auto;margin-left:10px">' + rows.length + ' gig' + (rows.length === 1 ? '' : 's') + '</span></div>' +
       '<div class="stack" style="gap:8px">' + rows.map(function (r) { return gigCard(g, r, String(val(g, r, 'Date')) < today); }).join('') + '</div>';
   }
   function collabSongsHtml(name) {
-    var tr = trkT(), k = name.toLowerCase();
-    var rows = tr.rows.filter(function (r) { return people(val(tr, r, 'Artist') + ', ' + val(tr, r, 'Remix by')).some(function (p) { return p.toLowerCase() === k; }); })
+    var tr = trkT(), ks = artistKeys(name);
+    var rows = tr.rows.filter(function (r) { return people(val(tr, r, 'Artist') + ', ' + val(tr, r, 'Remix by')).some(function (p) { return ks[norm(p)]; }); })
       .sort(function (a, b) { return String(val(tr, a, 'Title')).localeCompare(String(val(tr, b, 'Title'))); });
     if (!rows.length) return '';
     return '<div class="row"><h2>Songs</h2><span class="small muted">' + rows.length + '</span></div><div>' + rows.map(function (r) {
@@ -2766,7 +2788,8 @@
     var a = T('Artists'), r = artistRec(f.name);
     if (!r) return a ? '<div class="small muted">Not in the Artists tab yet. <span class="lnk" data-n="' + esc(f.name) + '" onclick="addRec(\'Artists\',{Artist:this.dataset.n})">+ Add artist</span></div>' : '';
     var ig = String(val(a, r, 'Instagram') || '').replace(/^@/, ''), spo = val(a, r, 'Spotify');
-    var bits = [], based = artistBasedIn(f.name);
+    var bits = [], based = artistBasedIn(f.name), aka = akaRaw(a, r);
+    if (aka.length) bits.push('Also known as ' + esc(aka.join(', ')));
     if (based) bits.push('📍 ' + esc(based));
     if (ig) bits.push('<a href="https://instagram.com/' + esc(ig) + '" target="_blank" rel="noopener">Instagram</a>');
     if (spo) bits.push('<a href="' + esc(spo) + '" target="_blank" rel="noopener">Spotify</a>');
@@ -2778,12 +2801,13 @@
     return '<div class="small muted">' + bits.join(' · ') + '</div>';
   }
   function filteredReleases(f) {
-    var rt = relT(), tr = trkT(), k = f.name.toLowerCase();
+    var rt = relT(), tr = trkT(), k = f.name.toLowerCase(), ks = artistKeys(f.name), lks = {}, cr = companyRec(f.name);
+    lks[k] = 1; if (cr) { lks[norm(val(coT(), cr, 'Company'))] = 1; akaList(coT(), cr).forEach(function (x) { lks[norm(x)] = 1; }); }
     return sortedReleases(rt.rows.filter(function (r) {
-      if (f.type === 'label') return String(val(rt, r, 'Label')).toLowerCase() === k;
-      if (people(val(rt, r, 'Artist')).some(function (p) { return p.toLowerCase() === k; })) return true;
+      if (f.type === 'label') return !!lks[norm(val(rt, r, 'Label'))];
+      if (people(val(rt, r, 'Artist')).some(function (p) { return ks[norm(p)]; })) return true;
       return tracklist(val(rt, r, 'Title')).some(function (x) {
-        return x.rec && people(val(tr, x.rec, 'Artist') + ', ' + val(tr, x.rec, 'Remix by')).some(function (p) { return p.toLowerCase() === k; });
+        return x.rec && people(val(tr, x.rec, 'Artist') + ', ' + val(tr, x.rec, 'Remix by')).some(function (p) { return ks[norm(p)]; });
       });
     }));
   }
@@ -3150,7 +3174,12 @@
     else if (el.dataset.role) x.newRole = el.dataset.role;
     rerenderDetail();
   });
-  function artistRec(name) { var a = T('Artists'); if (!a) return null; return a.rows.filter(function (r) { return String(val(a, r, 'Artist')).toLowerCase() === String(name).toLowerCase(); })[0] || null; }
+  function artistRec(name) { var a = T('Artists'), k = norm(name); if (!a || !k) return null;
+    return a.rows.filter(function (r) { return norm(val(a, r, 'Artist')) === k; })[0] ||
+      a.rows.filter(function (r) { return akaList(a, r).some(function (x) { return norm(x) === k; }); })[0] || null; }
+  // An artist's name today (an old name leads to the same artist), and every name they have used.
+  function artistNow(n) { var r = artistRec(n); return r ? String(val(T('Artists'), r, 'Artist')).trim() : String(n || '').trim(); }
+  function artistKeys(n) { var r = artistRec(n), a = T('Artists'), out = {}; out[norm(n)] = 1; if (r) { out[norm(val(a, r, 'Artist'))] = 1; akaList(a, r).forEach(function (x) { out[norm(x)] = 1; }); } return out; }
   function releaseDetail(title) {
     var t = relT(), r = byTitle(t, title);
     if (!r) return '<div class="muted">This release is no longer in the Sheet.</div>';
@@ -3273,6 +3302,23 @@
   function editRecord(table, row, back) { var t = T(table); var rec = t.rows.filter(function (r) { return r.row === row; })[0]; if (rec) openRecordForm(table, rec, back); }
   function newRecord(table) { openRecordForm(table, null, view); }
   function closeRecord() { show(recBack); }
+  // An artist or company with a new name: a typo is fixed everywhere; a real new name keeps the old one on past items.
+  function nameChoice(oldN, newN, go) {
+    var d = document.createElement('div'); d.id = 'namechoice';
+    d.innerHTML = '<div class="box"><h2 style="margin:0">New name?</h2><div class="s13 muted">"' + esc(oldN) + '" → "' + esc(newN) + '"</div>' +
+      '<button class="opt2" data-k="fix"><b>Fix a typo everywhere</b><span class="small muted">"' + esc(oldN) + '" was a mistake: every song, release, split and payment gets the new spelling.</span></button>' +
+      '<button class="opt2" data-k="keep"><b>New name from now on</b><span class="small muted">Past songs and releases keep "' + esc(oldN) + '" as printed and link here. The old name moves to "Also known as".</span></button>' +
+      '<button class="pill ghost" data-k="">Cancel</button></div>';
+    d.onclick = function (e) { var b = e.target.closest('button'); if (e.target !== d && !b) return; d.remove(); if (b && b.dataset.k) go(b.dataset.k === 'keep'); };
+    document.body.appendChild(d);
+  }
+  function keepOldName(t, values, origAka, oldN) {
+    var list = String(('Also known as' in values ? values['Also known as'] : origAka) || '').split(',').map(function (x) { return x.trim(); }).filter(Boolean)
+      .filter(function (x) { return norm(akaClean(x)) !== norm(oldN); });
+    list.push(oldN + ' (until ' + new Date().getFullYear() + ')');
+    values['Also known as'] = list.join(', '); values.__keepOld = true;
+  }
+  function needsNameChoice(table, oldN, newN) { return (table === 'Artists' || table === 'Companies') && oldN && newN && norm(oldN) !== norm(newN) && ci(T(table), 'Also known as') > -1; }
   function saveRecord(ev) {
     ev.preventDefault();
     var t = T(R.table), values = {}, err = document.getElementById('r-err');
@@ -3293,10 +3339,15 @@
     var btn = document.getElementById('r-save');
     var back = recBack, key = recKey(), clear = function () { store.del(key); recBase = null; };
     var what = SINGULAR[R.table] || 'entry', msg = what.charAt(0).toUpperCase() + what.slice(1) + ' saved';
-    var keyCol = { Tracks: 'Title', Releases: 'Title', Artists: 'Artist' }[R.table];
+    var keyCol = { Tracks: 'Title', Releases: 'Title', Artists: 'Artist', Companies: 'Company' }[R.table];
     if (R.row && keyCol) {
       var oldT = String(R.orig[ci(t, keyCol)] || ''), newT = String(values[keyCol] || '');
-      if (oldT && newT && oldT !== newT) { var c0 = clear; clear = function () { c0(); sideStack.forEach(function (x) { if (x.key === oldT) x.key = newT; }); if (MU.filter && MU.filter.name === oldT) MU.filter.name = newT; }; }
+      if (needsNameChoice(R.table, oldT, newT)) {
+        if (!R.nameChoice) return nameChoice(oldT, newT, function (keep) { R.nameChoice = keep ? 'keep' : 'fix'; saveRecord(ev); });
+        if (R.nameChoice === 'keep') keepOldName(t, values, R.orig[ci(t, 'Also known as')], oldT);
+        R.nameChoice = null;
+      }
+      if (oldT && newT && oldT !== newT) { var c0 = clear; clear = function () { c0(); sideStack.forEach(function (x) { if (x.key === oldT) x.key = newT; }); if (MU.filter && MU.filter.name === oldT) MU.filter.name = newT; if (CUR_CO === oldT) CUR_CO = newT; }; }
     }
     if (R.table === 'Splits' && (values.Type === PAIR || R.pair)) {
       if (values.Type === PAIR) msg = 'Performance and Mechanical saved';
