@@ -1432,9 +1432,8 @@
     var date = st.last[0] ? fmtDate(st.last[0]) : '';
     return '<div class="card stack" style="gap:12px"><div class="hhead"><h2>Stats</h2><a href="https://songstats.com/artist/w5smp72f/palladian?source=overview" target="_blank" rel="noopener">Songstats · ' + esc(date) + '</a></div>' + (since ? '<div class="small muted" style="margin-top:-6px">▲▼ change since ' + esc(since) + '</div>' : '') +
       '<div class="stiles">' +
-        tile('Spotify', 'Listeners / mo', /monthly listeners/i) + pf('Spotify', 'Followers', 'Spotify', 'Followers') +
-        tile('Total', 'Followers', /^followers/i) + tile('Total', 'Playlists', /^playlists/i) + tile('Total', 'Playlist reach', /playlist reach/i) +
-        tile('Shazam', 'Shazams', /shazams/i) + pf('SoundCloud', 'Plays', 'SoundCloud', 'Streams (total)') + tile('Videos', 'Views', /video views/i) +
+        tile('Total', 'Followers', /^followers/i) + tile('Spotify', 'Listeners / mo', /monthly listeners/i) + pf('Spotify', 'Followers', 'Spotify', 'Followers') + tile('Shazam', 'Shazams', /shazams/i) +
+        tile('Total', 'Playlists', /^playlists/i) + tile('Total', 'Playlist reach', /playlist reach/i) + pf('SoundCloud', 'Plays', 'SoundCloud', 'Streams (total)') + tile('Videos', 'Views', /video views/i) +
       '</div></div>';
   }
   // Home: one grid of matching cards. Desktop = 3 columns, phone = one column in a useful order.
