@@ -145,14 +145,19 @@
   .todo-row{display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}
   .todo-row .art{width:44px;height:44px;flex-shrink:0}
   @media (max-width:899px){.todo-row{flex-wrap:wrap}.todo-row .qf{width:100%}.todo-row .qf .inp{flex:1;width:auto;max-width:none}}
-  .stiles{display:grid;grid-template-columns:repeat(4,minmax(118px,1fr));gap:8px;overflow-x:auto;scrollbar-width:none}
+  .stiles{display:grid;grid-template-columns:repeat(4,minmax(152px,1fr));gap:8px;overflow-x:auto;scrollbar-width:none}
   .stiles::-webkit-scrollbar{display:none}
-  .stile{background:var(--card2);border:1px solid var(--line);border-radius:14px;padding:10px 12px;min-width:0;display:flex;flex-direction:column;gap:2px}
+  .stile{--sc:#F4A7C4;position:relative;overflow:hidden;background:radial-gradient(120% 90% at 100% 0%,color-mix(in srgb,var(--sc) 22%,transparent),transparent 60%),var(--card2);border:1px solid color-mix(in srgb,var(--sc) 22%,var(--line));border-radius:16px;padding:12px 14px;min-width:0;display:flex;flex-direction:column;gap:6px;transition:transform .15s,border-color .15s}
+  .stile:hover{transform:translateY(-2px);border-color:color-mix(in srgb,var(--sc) 50%,var(--line))}
   .stile .ssrc,.stile .slab{font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .stile .ssrc{color:var(--muted);font-size:10px;font-weight:600;letter-spacing:.07em;text-transform:uppercase}
-  .stile .slab{color:var(--soft)}
+  .stile .ssrc{display:flex;align-items:center;gap:6px;color:var(--sc);font-size:10px;font-weight:700;letter-spacing:.09em;text-transform:uppercase}
+  .stile .ssrc i{width:7px;height:7px;border-radius:50%;background:var(--sc);box-shadow:0 0 8px var(--sc);flex-shrink:0}
+  .stile .slab{color:var(--soft);min-width:0}
   .stile .snum{display:flex;align-items:baseline;gap:6px;white-space:nowrap}
-  .stile .snum .num{font-size:20px}
+  .stile .snum .num{font-size:26px;font-weight:700;letter-spacing:-.01em}
+  .stile .sfoot{display:flex;align-items:center;justify-content:space-between;gap:6px}
+  .sdelta{font-size:11px;font-weight:600;padding:2px 7px;border-radius:99px;white-space:nowrap;flex-shrink:0}
+  .sdelta.up{color:#7FD8A6;background:rgba(127,216,166,.13)}.sdelta.down{color:#FF9B8E;background:rgba(255,155,142,.13)}.sdelta.same{color:var(--muted);background:var(--grey)}
   @media (min-width:900px){.stiles{grid-template-columns:repeat(4,minmax(0,1fr));overflow:visible}}
   .area{cursor:pointer;display:grid;grid-template-columns:48px minmax(0,1fr);column-gap:10px;align-items:center;padding:4px 0}
   .apct{font-family:inherit;font-weight:700;font-size:17px;text-align:left}
@@ -263,7 +268,6 @@
   @media (min-width:900px){ #peek{align-items:center} #peek .pk{border-radius:20px;padding:20px} }
   @media (min-width:900px){ #v-new{max-width:720px} #v-side > .stack{max-width:860px} #v-side .art{max-width:280px;max-height:280px} }
   .sdot{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:7px;vertical-align:1px;flex:none}
-  .sdelta{font-size:12px;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.sdelta.up{color:#7FD8A6}.sdelta.down{color:#FF9B8E}
   #busy{position:fixed;inset:0;z-index:200;display:flex;align-items:center;justify-content:center;background:rgba(6,7,9,.35);opacity:0;pointer-events:none;transition:opacity .15s}
   #busy.on{opacity:1;pointer-events:auto}
   .busycard{display:flex;align-items:center;gap:12px;background:var(--card,#1E2026);border:1px solid var(--line);border-radius:14px;padding:14px 20px;font-weight:600;box-shadow:0 18px 50px rgba(0,0,0,.45)}
@@ -1421,8 +1425,9 @@
       if (v === '' || v == null) return '';
       var nn = function (x) { return typeof x === 'number' ? x : Number(String(x).replace(/[,\s]/g, '').replace(/\.$/, '')); };
       var has = prev !== null && prev !== undefined && prev !== '' && isFinite(nn(prev)) && isFinite(nn(v)), d = has ? nn(v) - nn(prev) : 0;
-      var chg = !has ? '<div class="sdelta muted">&nbsp;</div>' : '<div class="sdelta ' + (d > 0 ? 'up' : d < 0 ? 'down' : 'muted') + '">' + (d > 0 ? '▲ +' + shortNum(d) : d < 0 ? '▼ −' + shortNum(-d) : '<b>=</b>') + '</div>';
-      return '<div class="stile"><div class="ssrc">' + esc(source) + '</div><div class="snum"><span class="num">' + shortNum(v) + '</span></div>' + chg + '<div class="slab">' + esc(label) + '</div></div>';
+      var chg = !has ? '' : '<span class="sdelta ' + (d > 0 ? 'up' : d < 0 ? 'down' : 'same') + '">' + (d > 0 ? '▲ +' + shortNum(d) : d < 0 ? '▼ −' + shortNum(-d) : '<b>=</b>') + '</span>';
+      var c = { Spotify: '#1ED760', Shazam: '#3BA4FF', SoundCloud: '#FF7A1A', Videos: '#FF4E45' }[source] || '#F4A7C4';
+      return '<div class="stile" style="--sc:' + c + '"><div class="ssrc"><i></i>' + esc(source) + '</div><div class="snum"><span class="num">' + shortNum(v) + '</span></div><div class="sfoot"><span class="slab">' + esc(label) + '</span>' + chg + '</div></div>';
     };
     var tile = function (source, label, re) { var i = col(re); return i < 0 ? '' : mk(source, label, st.last[i], st.prev ? st.prev[i] : null); };
     var pf = function (source, label, platform, metric) {
