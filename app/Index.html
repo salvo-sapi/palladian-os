@@ -480,7 +480,7 @@
   .mtile .mph{object-fit:contain}
   .mtile{flex-direction:row!important;align-items:center;gap:12px!important}.mtile .msil{width:56px;height:56px;flex:0 0 56px}
   .mtile .mtx{min-width:0;display:flex;flex-direction:column;gap:4px}.mtile .ssrc{color:var(--soft)}.mtile .ssrc span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .mtile .snum{display:flex;align-items:baseline;gap:8px;flex-wrap:nowrap;min-width:0}.mtile .msub{font-size:12px;color:var(--muted);font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+  .mtile .snum{display:flex;align-items:baseline;gap:8px;flex-wrap:nowrap;min-width:0}.mtile .msub b{color:var(--soft);font-weight:700}.mtile .msub{font-size:12px;color:var(--muted);font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
   @media (max-width:600px){.mstiles{grid-template-columns:1fr}.mtile{padding:10px 14px}.mtile .msil{width:46px;height:46px;flex-basis:46px}}
   .mtile .num.lowc{color:#FFB4A8}
   .mprod .mhead{display:flex;gap:10px;align-items:center}
@@ -1042,8 +1042,8 @@
     // Stock tiles look like the Home stats: small photo + name, big number, sizes underneath.
     var tile = function (name, color, n, sub, low, img) { return '<div class="stile mtile">' + (img ? '<img class="msil mph" src="' + esc(img) + '" alt="" onerror="this.outerHTML=mSil(' + esc(JSON.stringify(name)).replace(/"/g, '&quot;') + ',' + esc(JSON.stringify(color || '')).replace(/"/g, '&quot;') + ')">' : mSil(name, color)) + '<div class="mtx"><div class="ssrc"><span>' + esc(name) + '</span></div><div class="snum"><span class="num' + (low ? ' lowc' : '') + '">' + n + '</span><span class="msub">' + sub + '</span></div></div></div>'; };
     var stock = groups.map(function (g) {
-      var tot = 0, parts = g.vars.map(function (v) { var n = merchStock(v.product, v.variant); tot += n; units += n; value += n * v.cost; return v.variant && v.variant !== 'One size' ? n + ' ' + esc(v.variant) : ''; }).filter(Boolean);
-      return tile(g.product, g.color, tot, parts.join(' · ') || eur(g.price), tot <= 2, g.img);
+      var tot = 0, parts = g.vars.map(function (v) { var n = merchStock(v.product, v.variant); tot += n; units += n; value += n * v.cost; return v.variant && v.variant !== 'One size' ? '<b>' + n + '</b> ' + esc(v.variant) : ''; }).filter(Boolean);
+      return tile(g.product, g.color, tot, parts.join(' · ') || 'One size', tot <= 2, g.img);
     }).join('');
     // vinyl
     var vr = vinylRows(), cnt = function (f) { return vr.filter(f).length; };
@@ -1069,7 +1069,7 @@
     var lost = D.rows.filter(function (r) { return /lost/i.test(r.vendor || '') || (r.cat === 'Merch' && /lost/i.test((r.sub || '') + ' ' + (r.desc || ''))); });
     lost = sorted(lost);
     var vFree = cnt(vinylFree), vLost = cnt(function (x) { return vinylStatus(x) === 'At Lost'; }), vStore = cnt(function (x) { return vinylStatus(x) === 'At the store'; });
-    stock = tile(VINYL_NAME, 'vinyl', vFree, vLost + ' Lost · ' + vStore + ' stores', vFree <= 5, VINYL_IMG) + stock;
+    stock = tile(VINYL_NAME, 'vinyl', vFree, '<b>' + vLost + '</b> Lost · <b>' + vStore + '</b> stores', vFree <= 5, VINYL_IMG) + stock;
     el.innerHTML = '<div class="row"><h1>Merch</h1><span class="row" style="gap:8px"><button class="pill" onclick="merchDialog(\'buy\')">+ Bought from Lost</button><button class="pill go" style="background:var(--pink);color:#141217;border-color:var(--pink)" onclick="merchDialog(\'sale\')">+ Sold at a gig</button></span></div>' +
       '<div class="card stack" style="gap:12px"><div class="row"><h2>Stock</h2><span class="small muted">' + units + ' merch items · ' + eur(value) + ' at Lost price</span></div><div class="stiles mstiles">' + stock + '</div>' +
         '<div class="small muted">Only what we bought from Lost and have with us. Fix numbers in the Sheet (Merch log, type Correction).</div></div>' +
