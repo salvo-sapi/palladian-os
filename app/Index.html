@@ -718,7 +718,7 @@
   function val(t, rec, name) { var i = ci(t, name); return i < 0 ? '' : rec.v[i]; }
   function findCol(t, re) { for (var i = 0; i < t.cols.length; i++) if (re.test(t.cols[i].name)) return t.cols[i].name; return ''; }
   function statusTag(s) {
-    var k = /paid|released|confirmed/i.test(s) ? 'blue' : /played|mixing|mastered|negotiation/i.test(s) ? 'pink' : '';
+    var k = /invoice/i.test(s) ? 'warn' : /paid|released|confirmed/i.test(s) ? 'blue' : /played|mixing|mastered|negotiation/i.test(s) ? 'pink' : '';
     return s ? '<span class="tag ' + k + '">' + esc(s) + '</span>' : '';
   }
 
