@@ -115,7 +115,10 @@ function getData() {
       related: String(r[col_(mm, 'Related to')]),
       link: String(r[col_(mm, 'Link (receipt / proof)')]),
       notes: String(r[col_(mm, 'Notes')]),
-      original: mm['Original amount'] === undefined ? '' : String(r[mm['Original amount']] || '')
+      original: mm['Original amount'] === undefined ? '' : String(r[mm['Original amount']] || ''),
+      // Status: empty or "Complete" = the money moved; "Pending" = expected / to pay, with an optional due date
+      status: mm['Status'] === undefined ? '' : (String(r[mm['Status']] || '').trim() === 'Pending' ? 'Pending' : 'Complete'),
+      due: mm['Due date'] === undefined ? '' : iso_(r[mm['Due date']])
     });
   });
 
@@ -185,7 +188,9 @@ function writeRow_(money, mm, row, e) {
     'Salvo (€)': s || '',
     'Related to': isSettle ? '' : (e.related || ''),
     'Link (receipt / proof)': e.link || '',
-    'Notes': e.notes || ''
+    'Notes': e.notes || '',
+    'Status': !isSettle && e.status === 'Pending' ? 'Pending' : 'Complete',
+    'Due date': !isSettle && e.status === 'Pending' && e.due ? toDate_(e.due) : ''
   };
   Object.keys(values).forEach(function (h) {
     if (mm[h] !== undefined) money.getRange(row, mm[h] + 1).setValue(values[h]);
@@ -219,9 +224,25 @@ function addEntry(e) {
     if (row > money.getMaxRows()) money.insertRowsAfter(money.getMaxRows(), 100);
     vendorCompany_(e);
     writeRow_(money, mm, row, e);
+    syncGigStatus_(e);
     SpreadsheetApp.flush();
     return true;
   });
+}
+
+// An income linked to a gig moves the gig along: pending → "Invoice sent", complete → "Paid".
+function syncGigStatus_(e) {
+  if (!e || e.type !== 'Income' || !/^Gig: /.test(String(e.related || ''))) return;
+  const sh = sheet_('Gigs'), h = headers_(sh), last = sh.getLastRow(); if (last < 2 || h.Gig === undefined || h.Status === undefined) return;
+  const label = String(e.related).replace(/^Gig: /, '').trim();
+  const gigs = sh.getRange(2, h.Gig + 1, last - 1, 1).getDisplayValues();
+  for (let i = 0; i < gigs.length; i++) {
+    if (String(gigs[i][0]).trim() !== label) continue;
+    const cell = sh.getRange(i + 2, h.Status + 1), cur = String(cell.getValue()).trim();
+    if (e.status === 'Pending') { if (['', 'Offer', 'Negotiation', 'Confirmed', 'Played'].indexOf(cur) > -1) cell.setValue('Invoice sent'); }
+    else if (['Confirmed', 'Played', 'Invoice sent'].indexOf(cur) > -1) cell.setValue('Paid');
+    return;
+  }
 }
 
 function updateEntry(row, orig, e) {
@@ -230,6 +251,7 @@ function updateEntry(row, orig, e) {
     const mm = headers_(money);
     if (!orig || typeof orig !== 'object' || orig.vendor === undefined || String(orig.vendor).trim() !== String(e.vendor || '').trim()) vendorCompany_(e);
     writeRow_(money, mm, checkRow_(money, mm, row, orig), e);
+    syncGigStatus_(e);
     SpreadsheetApp.flush();
     return true;
   });
