@@ -451,6 +451,21 @@
     nav.tab button .ic{transition:transform .2s cubic-bezier(.2,.8,.3,1)}
     nav.tab button:hover{color:var(--soft)} nav.tab button:hover .ic{transform:translateY(-2px) scale(1.08)}
   }
+
+  /* Bulk edit: tick rows, then change one field on all of them */
+  body.bulkmode .bsel-btn{visibility:hidden}
+  body[data-bt="Gigs"] [data-br^="Gigs:"]::before,body[data-bt="Money"] [data-br^="Money:"]::before,body[data-bt="Releases"] [data-br^="Releases:"]::before,body[data-bt="Tracks"] tr[data-br^="Tracks:"] .ttw::before{content:'';flex:0 0 22px;width:22px;height:22px;box-sizing:border-box;border-radius:50%;border:2px solid var(--line2);align-self:center;margin-right:2px;display:inline-flex;align-items:center;justify-content:center;font-size:13px;font-weight:800;color:#141217;vertical-align:middle}
+  body[data-bt="Tracks"] tr[data-br^="Tracks:"] .ttw::before{margin-right:4px}
+  body[data-bt] [data-br].bsel:not(tr)::before,body[data-bt="Tracks"] tr[data-br].bsel .ttw::before{content:'✓';background:var(--pink);border-color:var(--pink)}
+  body[data-bt] [data-br].bsel{background:linear-gradient(90deg,var(--pinkT),transparent 80%)!important}
+  body[data-bt="Gigs"] .relcard[data-br],body[data-bt="Releases"] .relcard[data-br]{display:flex;gap:10px}
+  #bulkbar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(84px + env(safe-area-inset-bottom));z-index:70;background:var(--card);border:1px solid var(--line2);border-radius:99px;padding:6px 6px 6px 16px;display:flex;align-items:center;gap:10px;box-shadow:0 12px 30px -10px rgba(0,0,0,.6);white-space:nowrap;max-width:calc(100vw - 20px)}
+  @media (min-width:900px){#bulkbar{bottom:24px}}
+  #bulkbar .pill{height:36px} #bulkbar .go{background:var(--pink);color:#141217;border-color:var(--pink)} #bulkbar .go:disabled{opacity:.4}
+  #bulkdlg{position:fixed;inset:0;z-index:80;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:16px}
+  #bulkdlg .box{background:var(--card);border:1px solid var(--line2);border-radius:20px;padding:20px;max-width:460px;width:100%;max-height:calc(100vh - 32px);overflow-y:auto;display:flex;flex-direction:column;gap:12px}
+  #bulkdlg .warnbox{background:rgba(255,186,120,.08);border:1px solid rgba(255,186,120,.35);border-radius:12px;padding:10px 12px;font-size:13px;display:flex;flex-direction:column;gap:4px}
+  #bulkdlg .warnbox b{color:#FFBA78}
 </style>
 </head>
 <body>
@@ -470,7 +485,7 @@
         </div>
         <div class="mtop"><div class="stack" style="gap:14px"><div class="card stack" id="m-year" style="gap:12px"></div><div class="card stack" id="m-years" style="gap:12px"></div></div>
         <div id="m-areas"></div></div>
-        <div class="row"><h2 id="m-lhead">All movements</h2><span class="s13 muted" id="m-count"></span></div>
+        <div class="row"><h2 id="m-lhead">All movements</h2><span class="row" style="gap:12px"><button class="pill ghost bsel-btn" onclick="bulkStart('Money')">Select</button><span class="s13 muted" id="m-count"></span></span></div>
         <div class="stack mfilt" id="m-filt" style="gap:8px"></div>
 
         <div class="list" id="m-list"></div>
@@ -914,7 +929,7 @@
     }, 75000);
     var run = google.script.run.withSuccessHandler(function (res) {
       if (done) return; done = true; clearTimeout(dog); btn.disabled = false; btn.textContent = label; busy(false);
-      toast(okMsg); if (onOk) onOk(); NAV.replace = true;
+      toast(okMsg); if (onOk) onOk(res && res.result); NAV.replace = true;
       if (res && res.data) applyData(res.data, after); else load(after);
     }).withFailureHandler(function (e) {
       if (done) return; done = true; clearTimeout(dog); btn.disabled = false; btn.textContent = label; busy(false);
@@ -924,10 +939,162 @@
     run.api('saveAndLoad', [method, args || []]);
   }
 
+
+  /* ---------- bulk edit ---------- */
+  // "Select" on a list → tap rows to tick them → "Edit…" → pick a field and a value → see who already has
+  // something different → save. Gigs, songs, releases and Finances entries.
+  var BULK = null;
+  var BULK_NAMES = { Gigs: 'gig', Money: 'entry', Tracks: 'song', Releases: 'release' };
+  function bulkStart(table) {
+    BULK = { table: table, sel: {} };
+    document.body.classList.add('bulkmode'); document.body.dataset.bt = table;
+    bulkBar(); bulkMark();
+  }
+  function bulkEnd() {
+    BULK = null; document.body.classList.remove('bulkmode'); delete document.body.dataset.bt;
+    var b = $('bulkbar'); if (b) b.remove(); var d = $('bulkdlg'); if (d) d.remove();
+    document.querySelectorAll('[data-br].bsel').forEach(function (e) { e.classList.remove('bsel'); });
+  }
+  function bulkCount() { return BULK ? Object.keys(BULK.sel).length : 0; }
+  function bulkBar() {
+    var b = $('bulkbar'); if (!b) { b = document.createElement('div'); b.id = 'bulkbar'; document.body.appendChild(b); }
+    var n = bulkCount(), nm = BULK_NAMES[BULK.table];
+    var word = nm === 'entry' ? (n === 1 ? 'entry' : 'entries') : nm + (n === 1 ? '' : 's');
+    b.innerHTML = '<span class="s13"><b>' + n + '</b> ' + word + ' selected</span>' +
+      '<button class="pill ghost" onclick="bulkAll()">All shown</button>' +
+      '<button class="pill go"' + (n ? '' : ' disabled') + ' onclick="bulkEdit()">Edit…</button>' +
+      '<button class="pill" onclick="bulkEnd()" aria-label="Cancel">✕</button>';
+  }
+  function bulkMark() {
+    if (!BULK) return;
+    document.querySelectorAll('[data-br^="' + BULK.table + ':"]').forEach(function (e) { e.classList.toggle('bsel', !!BULK.sel[e.dataset.br.split(':')[1]]); });
+  }
+  function bulkAll() {
+    if (!BULK) return;
+    var els = document.querySelectorAll('[data-br^="' + BULK.table + ':"]'), any = false;
+    els.forEach(function (e) { if (!BULK.sel[e.dataset.br.split(':')[1]]) any = true; });
+    els.forEach(function (e) { var k = e.dataset.br.split(':')[1]; if (any) BULK.sel[k] = 1; else delete BULK.sel[k]; });
+    bulkBar(); bulkMark();
+  }
+  // While selecting, a tap on a row ticks it instead of opening it.
+  document.addEventListener('click', function (e) {
+    if (!BULK || e.target.closest('#bulkbar,#bulkdlg')) return;
+    var el = e.target.closest('[data-br]'); if (!el || el.dataset.br.indexOf(BULK.table + ':') !== 0) return;
+    e.preventDefault(); e.stopPropagation();
+    var k = el.dataset.br.split(':')[1]; if (BULK.sel[k]) delete BULK.sel[k]; else BULK.sel[k] = 1;
+    bulkBar(); bulkMark();
+  }, true);
+  new MutationObserver(function () { if (BULK) bulkMark(); }).observe(document.body, { childList: true, subtree: true });
+
+  var MONEY_BULK = [['Category', 'cat'], ['Vendor / payer', 'vendor'], ['Related to', 'related'], ['Description', 'desc'], ['Notes', 'notes'], ['Date', 'date']];
+  function bulkFields() {
+    if (BULK.table === 'Money') return MONEY_BULK.map(function (f) { return f[0]; });
+    var t = T(BULK.table), skip = { Gigs: ['Gig', 'Date'], Tracks: ['Title'], Releases: ['Title'] }[BULK.table] || [];
+    return t.cols.filter(function (c) { return !c.auto && c.name && skip.indexOf(c.name) < 0; }).map(function (c) { return c.name; });
+  }
+  function bulkRows() {
+    var ks = Object.keys(BULK.sel).map(Number);
+    if (BULK.table === 'Money') return D.rows.filter(function (r) { return ks.indexOf(r.row) > -1; });
+    return T(BULK.table).rows.filter(function (r) { return ks.indexOf(r.row) > -1; });
+  }
+  function bulkLabel(r) {
+    if (BULK.table === 'Money') return shortDate(r.date) + ' · ' + (r.desc || r.cat || '');
+    var t = T(BULK.table); if (BULK.table === 'Gigs') return shortDate(String(val(t, r, 'Date'))) + ' · ' + (val(t, r, 'Gig name') || val(t, r, 'Venue') || '');
+    return String(val(t, r, 'Title'));
+  }
+  function bulkEdit() {
+    if (!bulkCount()) return;
+    var d = $('bulkdlg'); if (d) d.remove();
+    d = document.createElement('div'); d.id = 'bulkdlg';
+    var n = bulkCount(), fields = bulkFields(), first = BULK.table === 'Gigs' && fields.indexOf('Promoter') > -1 ? 'Promoter' : fields[0];
+    d.innerHTML = '<div class="box"><div class="row"><h2 style="margin:0">Edit ' + n + ' ' + (BULK.table === 'Money' ? (n === 1 ? 'entry' : 'entries') : BULK_NAMES[BULK.table] + (n === 1 ? '' : 's')) + '</h2><button class="iconbtn" onclick="$(\'bulkdlg\').remove()" aria-label="Close">✕</button></div>' +
+      '<label class="f"><span>Field to change</span><select class="inp" id="bk-field">' + fields.map(function (f) { return '<option' + (f === first ? ' selected' : '') + '>' + esc(f) + '</option>'; }).join('') + '</select></label>' +
+      '<div id="bk-val"></div><div id="bk-prev" class="stack" style="gap:8px"></div><div class="err" id="bk-err"></div></div>';
+    document.body.appendChild(d);
+    d.onclick = function (e) { if (e.target === d) d.remove(); };
+    $('bk-field').onchange = bulkValueField;
+    // text: update as you type ('change' would rebuild the buttons while you click them); lists and ticks: on change
+    $('bk-val').addEventListener('input', bulkPreview);
+    $('bk-val').addEventListener('change', function (e) { if (e.target.tagName === 'SELECT' || e.target.type === 'checkbox' || e.target.type === 'date') bulkPreview(); });
+    bulkValueField();
+  }
+  function bulkValueField() {
+    var f = $('bk-field').value, box = $('bk-val');
+    if (BULK.table === 'Money') {
+      if (f === 'Category') box.innerHTML = '<div class="two"><label class="f"><span>Category</span><select class="inp" id="bk-cat"><option value="">—</option>' + D.cats.map(function (c) { return '<option>' + esc(c) + '</option>'; }).join('') + '</select></label>' +
+        '<label class="f"><span>Subcategory</span><select class="inp" id="bk-sub"><option value="">—</option></select></label></div>';
+      else if (f === 'Vendor / payer') box.innerHTML = '<label class="f"><span>Vendor / payer</span><input class="inp" id="bk-v" list="dl-vendor" autocomplete="off" placeholder="Leave empty to clear it"></label>';
+      else if (f === 'Related to') box.innerHTML = '<label class="f"><span>Related to</span><select class="inp" id="bk-v">' + $('n-rel').innerHTML + '</select></label>';
+      else if (f === 'Date') box.innerHTML = '<label class="f"><span>Date</span><input class="inp" type="date" id="bk-v"></label>';
+      else if (f === 'Notes') box.innerHTML = '<label class="f"><span>Notes</span><textarea class="inp" id="bk-v"></textarea></label>';
+      else box.innerHTML = '<label class="f"><span>' + esc(f) + '</span><input class="inp" id="bk-v"></label>';
+      var cat = $('bk-cat'); if (cat) cat.onchange = function () { $('bk-sub').innerHTML = '<option value="">—</option>' + (D.subs[cat.value] || []).map(function (c) { return '<option>' + esc(c) + '</option>'; }).join(''); };
+    } else {
+      var t = T(BULK.table), i = ci(t, f); box.innerHTML = fieldHtml(t.cols[i], 'v', '', 'bk-');
+      var el = $('bk-v'); if (el && el.tagName === 'INPUT' && el.type !== 'checkbox' && el.type !== 'date') el.placeholder = 'Leave empty to clear it';
+    }
+    bulkPreview();
+  }
+  // The new value as it will be saved, and as text to compare with what each row has now.
+  function bulkNew() {
+    var f = $('bk-field').value;
+    if (BULK.table === 'Money') {
+      if (f === 'Category') { var c = $('bk-cat').value, sb = $('bk-sub').value; return { ok: !!c, err: c ? '' : 'Choose a category.', cat: c, sub: sb, cmp: (c + '|' + sb).toLowerCase(), show: [c, sb].filter(Boolean).join(' · ') }; }
+      var v = $('bk-v').value.trim(); return { ok: true, v: v, cmp: v.toLowerCase(), show: v };
+    }
+    var t = T(BULK.table), col = t.cols[ci(t, f)], el = $('bk-v'), x = col.type === 'bool' ? el.checked : el.value.trim();
+    if (x !== '' && (col.type === 'number' || col.fmt === 'euro' || col.fmt === 'percent')) { var nn = parseAmt(x); if (isNaN(nn)) return { ok: false, err: '"' + f + '" must be a number.' }; x = col.fmt === 'percent' ? nn / 100 : nn; }
+    return { ok: true, v: x, cmp: String(x).trim().toLowerCase(), show: col.type === 'bool' ? (x ? 'Yes' : 'No') : String(x) };
+  }
+  function bulkCur(r) {
+    var f = $('bk-field').value;
+    if (BULK.table === 'Money') { if (f === 'Category') return { cmp: ((r.cat || '') + '|' + (r.sub || '')).toLowerCase(), show: [r.cat, r.sub].filter(Boolean).join(' · '), empty: !r.cat };
+      var k = MONEY_BULK.filter(function (m) { return m[0] === f; })[0][1], v = String(r[k] || ''); return { cmp: v.trim().toLowerCase(), show: v, empty: !v.trim() }; }
+    var t = T(BULK.table), col = t.cols[ci(t, f)], raw = val(t, r, f);
+    if (col.type === 'bool') { var b = raw === true || String(raw).toUpperCase() === 'TRUE'; return { cmp: String(b), show: b ? 'Yes' : 'No', empty: !b }; }
+    var s2 = raw == null ? '' : String(raw).trim(); return { cmp: s2.toLowerCase(), show: s2, empty: !s2 };
+  }
+  function bulkPreview() {
+    var p = $('bk-prev'); if (!p || !BULK) return;
+    var nv = bulkNew(), rows = bulkRows();
+    if (!nv.ok) { p.innerHTML = '<div class="s13 muted">' + esc(nv.err) + '</div>'; return; }
+    var same = [], empty = [], diff = [];
+    rows.forEach(function (r) { var c = bulkCur(r); if (c.cmp === nv.cmp) same.push(r); else if (c.empty) empty.push(r); else diff.push({ r: r, c: c }); });
+    var todo = empty.length + diff.length, what = nv.show ? '"' + esc(nv.show) + '"' : 'empty';
+    var html = '<div class="s13">' + (todo ? 'Set <b>' + esc($('bk-field').value) + '</b> to <b>' + what + '</b> on ' + todo + (same.length ? ' · ' + same.length + ' already ha' + (same.length === 1 ? 's' : 've') + ' it' : '') : 'All of them already have this value.') + '</div>';
+    if (diff.length && nv.show) html += '<div class="warnbox"><b>⚠ ' + diff.length + ' already ha' + (diff.length === 1 ? 's' : 've') + ' a different ' + esc($('bk-field').value.toLowerCase()) + ':</b>' +
+      diff.slice(0, 8).map(function (x) { return '<div>' + esc(bulkLabel(x.r)) + ' <span class="muted">— now "' + esc(x.c.show) + '"</span></div>'; }).join('') + (diff.length > 8 ? '<div class="muted">and ' + (diff.length - 8) + ' more</div>' : '') + '</div>';
+    if (diff.length && !nv.show) html += '<div class="warnbox"><b>⚠ This clears it on ' + diff.length + ':</b>' + diff.slice(0, 8).map(function (x) { return '<div>' + esc(bulkLabel(x.r)) + ' <span class="muted">— now "' + esc(x.c.show) + '"</span></div>'; }).join('') + '</div>';
+    if (todo) {
+      html += '<div class="two">' + (diff.length && empty.length && nv.show ? '<button class="pill" id="bk-only" onclick="bulkSave(false)">Only the ' + empty.length + ' empty</button>' : '') +
+        '<button class="pill go" style="background:var(--pink);color:#141217;border-color:var(--pink)" id="bk-go" onclick="bulkSave(true)">Change ' + (diff.length && nv.show ? 'all ' : '') + todo + '</button></div>';
+    }
+    p.innerHTML = html;
+  }
+  function bulkSave(all) {
+    var nv = bulkNew(); if (!nv.ok) return;
+    var f = $('bk-field').value, items = [];
+    bulkRows().forEach(function (r) {
+      var c = bulkCur(r); if (c.cmp === nv.cmp || (!all && !c.empty)) return;
+      if (BULK.table === 'Money') {
+        var e = { type: r.type, cat: r.cat, sub: r.sub, gabri: r.gabri, salvo: r.salvo, date: r.date, vendor: r.vendor, desc: r.desc, related: r.related, link: r.link, notes: r.notes };
+        if (f === 'Category') { e.cat = nv.cat; e.sub = nv.sub; } else e[MONEY_BULK.filter(function (m) { return m[0] === f; })[0][1]] = nv.v;
+        items.push({ row: r.row, label: bulkLabel(r), orig: { date: r.date, desc: r.desc, gabri: r.gabri, salvo: r.salvo }, e: e });
+      } else { var v = {}; v[f] = nv.v; items.push({ row: r.row, label: bulkLabel(r), orig: r.v, values: v }); }
+    });
+    if (!items.length) return;
+    var btn = $(all ? 'bk-go' : 'bk-only'), err = $('bk-err');
+    serverCall('bulkUpdate', [BULK.table, items], btn, err, items.length + ' changed', view, function (res) {
+      bulkEnd();
+      if (res && res.failed && res.failed.length) setTimeout(function () { toast(res.failed.length + ' not changed: ' + res.failed.map(function (x) { return x.label; }).join(', ') + ' (' + res.failed[0].msg + ')', 'bad'); }, 400);
+    });
+  }
+
   /* ---------- navigation ---------- */
   var VIEWS = ['home', 'money', 'new', 'gigs', 'gig', 'music', 'side', 'rec', 'balance', 'todo', 'entry', 'contacts', 'projects', 'proj', 'company', 'person'];
   function show(v) {
     var leaving = view;
+    if (BULK && v !== leaving) bulkEnd();
     if (D && v !== leaving) {
       var formOpen = leaving === 'new';
       if (formOpen && store.get(entryKey())) toast('Saved as draft', 'draft');
@@ -1136,14 +1303,14 @@
     var dcol = desktop ? '<div class="mcol mdate">' + dateY(r.date) + '</div>' : '', dsub = desktop ? '' : '<div class="small muted" style="text-align:right">' + dateY(r.date) + '</div>';
     if (r.type === 'Settle-up') {
       var fromS = r.salvo > 0;
-      return '<div class="item hset' + (MS && MS.row === r.row && desktop ? ' sel' : '') + '" onclick="openEntry(' + r.row + ')">' + dcol + '<div class="dot" style="background:var(--grey);color:var(--soft)">⇄</div><div class="grow"><div class="title">Settle-up · ' + (fromS ? 'Salvo → Gabri' : 'Gabri → Salvo') + '</div><div class="small muted">' + esc(r.notes || 'Not income or expense') + '</div></div>' +
+      return '<div class="item hset' + (MS && MS.row === r.row && desktop ? ' sel' : '') + '" data-br="Money:' + r.row + '" onclick="openEntry(' + r.row + ')">' + dcol + '<div class="dot" style="background:var(--grey);color:var(--soft)">⇄</div><div class="grow"><div class="title">Settle-up · ' + (fromS ? 'Salvo → Gabri' : 'Gabri → Salvo') + '</div><div class="small muted">' + esc(r.notes || 'Not income or expense') + '</div></div>' +
         (desktop ? '<div class="mcol mcat">Settle-up</div><div class="mcol mven">—</div>' : '') +
         '<div style="min-width:110px"><div class="amt" style="color:var(--soft);text-align:right">' + eur(total(r)) + '</div>' + dsub + '</div></div>';
     }
     var inc = r.type === 'Income';
     var who = r.gabri && r.salvo ? 'Gabri ' + eur(r.gabri) + ' · Salvo ' + eur(r.salvo) : (r.gabri ? 'Gabri' : 'Salvo');
     var parts = [desktop ? '' : r.vendor, desktop ? '' : r.cat + (r.sub ? ' · ' + r.sub : ''), r.related.replace(/^(Gig|Track|Release|Project): /, ''), who].filter(Boolean);
-    return '<div class="item ' + (inc ? 'hin' : 'hout') + (MS && MS.row === r.row && desktop ? ' sel' : '') + '" onclick="openEntry(' + r.row + ')">' + dcol + '<div class="dot" style="background:' + (inc ? 'var(--pinkT)' : 'var(--blueT)') + ';color:' + (inc ? 'var(--pink)' : 'var(--blue)') + '">' + (inc ? '↓' : '↑') + '</div>' +
+    return '<div class="item ' + (inc ? 'hin' : 'hout') + (MS && MS.row === r.row && desktop ? ' sel' : '') + '" data-br="Money:' + r.row + '" onclick="openEntry(' + r.row + ')">' + dcol + '<div class="dot" style="background:' + (inc ? 'var(--pinkT)' : 'var(--blueT)') + ';color:' + (inc ? 'var(--pink)' : 'var(--blue)') + '">' + (inc ? '↓' : '↑') + '</div>' +
       '<div class="grow"><div class="title">' + esc(r.desc || r.cat) + '</div><div class="small muted">' + esc(parts.join(' · ')) + '</div></div>' +
       (desktop ? '<div class="mcol mcat">' + esc([r.cat, r.sub].filter(Boolean).join(' · ') || '—') + '</div>' : '') +
       (desktop ? '<div class="mcol mven" onclick="var t=event.target.closest(\'[data-go]\');if(t){event.stopPropagation();peek(t.dataset.go,t.dataset.k)}">' + (r.vendor ? nameLink(r.vendor, 'company') : '—') + '</div>' : '') +
@@ -1963,7 +2130,7 @@
   function gigCard(g, r, past) {
     var d = val(g, r, 'Date'), p = d ? d.split('-') : ['', '', ''];
     var fee = val(g, r, 'Fee (€)');
-    return '<div class="gcard' + (past ? ' past' : '') + '" onclick="openGig(' + r.row + ')"><div class="gdate"><div class="m">' + (d ? MONTHS[+p[1] - 1].slice(0, 3).toUpperCase() : '—') + '</div><div class="d">' + (d ? +p[2] : '') + '</div>' + yearTag(d) + '</div>' + artHtml(gigFlyer(g, r), 'gfly', null, null, MIC) +
+    return '<div class="gcard' + (past ? ' past' : '') + '" data-br="Gigs:' + r.row + '" onclick="openGig(' + r.row + ')"><div class="gdate"><div class="m">' + (d ? MONTHS[+p[1] - 1].slice(0, 3).toUpperCase() : '—') + '</div><div class="d">' + (d ? +p[2] : '') + '</div>' + yearTag(d) + '</div>' + artHtml(gigFlyer(g, r), 'gfly', null, null, MIC) +
       '<div class="grow"><div class="title" style="font-weight:600">' + esc(val(g, r, 'Gig name') || val(g, r, 'Venue') || 'Untitled gig') + '</div><div class="small muted">' + esc([val(g, r, 'Venue'), gigPlace(g, r)].filter(Boolean).join(' · ')) + '</div></div>' +
       '<div class="stack" style="gap:6px;align-items:flex-end">' + statusTag(val(g, r, 'Status')) + '<span class="s13" style="font-weight:600">' + (fee !== '' ? eur(fee) : '') + '</span></div></div>';
   }
@@ -1980,9 +2147,9 @@
     var html = '';
     if (gigFilter !== 'Past') {
       html += '<div class="pair">' + gigYearHtml() + gigAllYearsHtml() + '</div>' + gigMapHtml();
-      html += '<div class="small muted" style="font-weight:600;letter-spacing:.08em;margin-top:6px">UPCOMING</div>' + (up.map(function (r) { return gigCard(g, r, false); }).join('') || '<div class="muted s13">No upcoming gigs.</div>');
+      html += '<div class="row" style="margin-top:6px"><span class="small muted" style="font-weight:600;letter-spacing:.08em">UPCOMING</span>' + '<button class="pill ghost bsel-btn" onclick="bulkStart(\'Gigs\')">Select</button>' + '</div>' + (up.map(function (r) { return gigCard(g, r, false); }).join('') || '<div class="muted s13">No upcoming gigs.</div>');
       html += '<div class="row" style="margin-top:8px"><span class="small muted" style="font-weight:600;letter-spacing:.08em">RECENTLY PLAYED</span><a href="#" class="s13" onclick="gigSub(\'past\');return false">All past gigs</a></div>' + (past.slice(0, 3).map(function (r) { return gigCard(g, r, true); }).join('') || '<div class="muted s13">No past gigs.</div>');
-    } else html += '<div class="small muted" style="font-weight:600;letter-spacing:.08em">PAST · ' + past.length + '</div>' + (past.map(function (r) { return gigCard(g, r, true); }).join('') || '<div class="muted s13">No past gigs.</div>');
+    } else html += '<div class="row"><span class="small muted" style="font-weight:600;letter-spacing:.08em">PAST · ' + past.length + '</span>' + '<button class="pill ghost bsel-btn" onclick="bulkStart(\'Gigs\')">Select</button>' + '</div>' + (past.map(function (r) { return gigCard(g, r, true); }).join('') || '<div class="muted s13">No past gigs.</div>');
     var gi = ci(g, 'Gig name');
     document.getElementById('g-list').innerHTML = draftCard('rec:Gigs:new', function (d) { return d.v[gi] || 'New gig'; }, 'newRecord(\'Gigs\')') + html;
     splitPairs($('g-list'), 'Gigs');
@@ -2530,11 +2697,11 @@
     var sub = '<div class="s13">' + peopleLinks(val(t, r, 'Artist')) + '</div>' + collabLine(r) +
       '<div class="small muted">' + labelLink(val(t, r, 'Label')) + (val(t, r, 'Label') ? ' · ' : '') + esc(fmtDate(relDate(r))) + '</div>';
     if (MU.layout !== 'detailed') {
-      return '<div class="rel' + (isSel('rel', title) ? ' sel' : '') + '" data-go="rel" data-k="' + esc(title) + '">' + artHtml(relArtUrl(r)) +
+      return '<div class="rel' + (isSel('rel', title) ? ' sel' : '') + '" data-br="Releases:' + r.row + '" data-go="rel" data-k="' + esc(title) + '">' + artHtml(relArtUrl(r)) +
         '<div class="grow stack" style="gap:3px"><div class="t">' + esc(title) + '</div>' + sub + '</div><span class="muted">›</span></div>';
     }
     var tl = tracklist(title);
-    return '<div class="relcard' + (isSel('rel', title) ? ' sel' : '') + '"><div class="row" style="justify-content:flex-start;gap:14px;align-items:flex-start">' +
+    return '<div class="relcard' + (isSel('rel', title) ? ' sel' : '') + '" data-br="Releases:' + r.row + '"><div class="row" style="justify-content:flex-start;gap:14px;align-items:flex-start">' +
       artHtml(relArtUrl(r), 'l', 'rel', title) +
       '<div class="grow stack" style="gap:4px"><div class="row" style="align-items:flex-start"><div class="t num" style="font-size:17px;cursor:pointer" data-go="rel" data-k="' + esc(title) + '">' + esc(title) + '</div><span class="tag">' + esc(val(t, r, 'Type')) + '</span></div>' + sub +
       '<div class="small muted">' + [esc(val(t, r, 'Catalog #')), val(t, r, 'Distributor') ? 'Distributed by ' + esc(val(t, r, 'Distributor')) : fixTag('Releases', r, 'Distributor', 'Distributor missing')].filter(Boolean).join(' · ') + '</div>' + '</div></div>' +
@@ -2655,7 +2822,7 @@
       var art = x.artists.map(function (p) { return '<span class="lnk" data-go="artist" data-k="' + esc(p) + '">' + esc(p) + '</span>'; }).join(', ') +
         (x.remix.length ? '<span class="muted"> · remix </span>' + x.remix.map(function (p) { return '<span class="lnk" data-go="artist" data-k="' + esc(p) + '">' + esc(p) + '</span>'; }).join(', ') : '');
       var sp = x.split === 'Complete' ? '<span class="tag blue">Complete</span>' : x.split === 'Incomplete' ? '<span class="tag warn">Incomplete</span>' : '<span class="muted">—</span>';
-      return '<tr data-go="trk" data-k="' + esc(x.title) + '"><td class="tt"><div class="ttw">' + artHtml(trackArtUrl(x.title, x.rec), 's') + '<span>' + esc(x.title) + '</span></div></td><td>' + art + '</td><td style="white-space:nowrap">' + esc(x.date ? fmtDate(x.date) : '') + '</td><td class="num">' + (x.bpm || '') + '</td><td>' + esc(x.key) + '</td><td style="white-space:nowrap;font-variant-numeric:tabular-nums">' + isrcCopy(x.isrc, true) + '</td><td>' + sp + '</td><td>' + (x.label ? '<span class="lnk" data-go="label" data-k="' + esc(x.label) + '">' + esc(x.label) + '</span>' : '') + '</td></tr>';
+      return '<tr data-go="trk" data-k="' + esc(x.title) + '"' + (x.rec ? ' data-br="Tracks:' + x.rec.row + '"' : '') + '><td class="tt"><div class="ttw">' + artHtml(trackArtUrl(x.title, x.rec), 's') + '<span>' + esc(x.title) + '</span></div></td><td>' + art + '</td><td style="white-space:nowrap">' + esc(x.date ? fmtDate(x.date) : '') + '</td><td class="num">' + (x.bpm || '') + '</td><td>' + esc(x.key) + '</td><td style="white-space:nowrap;font-variant-numeric:tabular-nums">' + isrcCopy(x.isrc, true) + '</td><td>' + sp + '</td><td>' + (x.label ? '<span class="lnk" data-go="label" data-k="' + esc(x.label) + '">' + esc(x.label) + '</span>' : '') + '</td></tr>';
     }).join('');
     return '<div class="s13 muted">' + (MQ.songs.trim() ? rows.length + ' of ' + all.length + ' songs match.' : rows.length + ' released songs, newest first. Tap a column to sort A–Z, again for Z–A, a third time for newest first.') + '</div><div class="tblwrap"><table class="songs"><thead>' + head + '</thead><tbody>' + body + '</tbody></table></div>';
   }
@@ -2783,10 +2950,10 @@
     } else if (MU.tab === 'overview') {
       html = '<div class="row"><h1>Music</h1>' + (desktop ? '<button class="iconbtn plus" onclick="newDemo()" aria-label="New demo">+</button>' : '') + '</div>' + musicTabs() + overviewHtml();
     } else if (MU.tab === 'disco') {
-      html = '<div class="row" style="flex-wrap:wrap;gap:8px"><h1>Releases</h1><div class="row" style="gap:8px;margin-left:auto">' + layoutToggle() + (desktop ? '<button class="iconbtn plus" onclick="addRec(\'Releases\')" aria-label="New release">+</button>' : '') + '</div></div>' + musicTabs() +
+      html = '<div class="row" style="flex-wrap:wrap;gap:8px"><h1>Releases</h1><div class="row" style="gap:8px;margin-left:auto">' + '<button class="pill ghost bsel-btn" onclick="bulkStart(\'Releases\')">Select</button>' + layoutToggle() + (desktop ? '<button class="iconbtn plus" onclick="addRec(\'Releases\')" aria-label="New release">+</button>' : '') + '</div></div>' + musicTabs() +
         searchBox('disco', 'Search releases, songs, artists, composers, labels, catalog #') + '<div id="mu-results">' + discoListHtml() + '</div>';
     } else if (MU.tab === 'songs') {
-      html = '<h1>Discography</h1>' + musicTabs() + searchBox('songs', 'Search songs, artists, composers, labels, ISRC') + '<div id="mu-results">' + songsTableHtml() + '</div>';
+      html = '<div class="row"><h1>Discography</h1>' + '<button class="pill ghost bsel-btn" onclick="bulkStart(\'Tracks\')">Select</button>' + '</div>' + musicTabs() + searchBox('songs', 'Search songs, artists, composers, labels, ISRC') + '<div id="mu-results">' + songsTableHtml() + '</div>';
     } else if (MU.tab === 'artists') {
       html = '<div class="row"><h1>Contacts</h1><button class="iconbtn plus" onclick="addRec(\'Artists\')" aria-label="New artist">+</button></div>' + coSeg() +
         '<div class="seg" id="ar-role" style="width:auto;overflow-x:auto">' + [['All', 'All'], ['Collaborator', 'Collabs'], ['Remixer', 'Remixers'], ['Remixed by us', 'Our remixes'], ['Played with', 'Played with']].map(function (k) { return '<button style="flex:1 0 auto;padding:0 12px;white-space:nowrap" class="' + (ARF === k[0] ? 'on' : '') + '" data-r="' + k[0] + '" onclick="arRole(this)">' + k[1] + '</button>'; }).join('') + '</div>' +

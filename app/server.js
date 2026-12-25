@@ -67,7 +67,7 @@ function firstEmptyRow_(sh, colIndex0, startRow) {
 function saveAndLoad(method, args) {
   const fns = { addEntry: addEntry, addRecord: addRecord, addSettle: addSettle, addSplitPair: addSplitPair, deleteEntry: deleteEntry,
     deleteRecord: deleteRecord, deleteSplitPair: deleteSplitPair, saveSetlist: saveSetlist, saveTrackFull: saveTrackFull,
-    updateEntry: updateEntry, updateRecord: updateRecord, updateSplitPair: updateSplitPair };
+    updateEntry: updateEntry, updateRecord: updateRecord, updateSplitPair: updateSplitPair, bulkUpdate: bulkUpdate };
   if (!fns[method]) throw new Error('Unknown action: ' + method);
   const result = fns[method].apply(null, args || []);
   return { result: result, data: getData() };
@@ -501,6 +501,19 @@ function changedFields_(sh, t, row, orig, values, keyCol) {
   });
   if (clash.length) throw new Error('"' + clash.join('", "') + '" ' + (clash.length > 1 ? 'were' : 'was') + ' changed in the Sheet meanwhile. Reload the app to see the new value, then try again.');
   return { row: row, values: out };
+}
+
+// Bulk edit: the same change on many rows, one by one through the normal save (so name checks,
+// new names and conflict checks all still apply). A row that fails is reported, the others are saved.
+function bulkUpdate(name, items) {
+  if (!items || !items.length) throw new Error('Nothing selected.');
+  if (items.length > 80) throw new Error('Too many at once: select 80 or fewer.');
+  const out = { done: 0, failed: [] };
+  items.forEach(function (it) {
+    try { if (name === 'Money') updateEntry(it.row, it.orig, it.e); else updateRecord(name, it.row, it.orig, it.values); out.done++; }
+    catch (e) { out.failed.push({ row: it.row, label: it.label || '', msg: e.message }); }
+  });
+  return out;
 }
 
 function updateRecord(name, row, orig, values) {
