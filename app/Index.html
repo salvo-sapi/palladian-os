@@ -475,6 +475,10 @@
   /* Merch */
   .mstock{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px}
   .mprod{background:var(--card2);border:1px solid var(--line);border-radius:14px;padding:12px 14px;display:flex;flex-direction:column;gap:8px}
+  .mstiles{grid-template-columns:repeat(2,minmax(0,1fr));overflow:visible}
+  @media (min-width:900px){.mstiles{grid-template-columns:repeat(4,minmax(0,1fr))}}
+  .mtile .ssrc{color:var(--soft)}.mtile .ssrc span{overflow:hidden;text-overflow:ellipsis}.mtile .mimg{width:22px;height:22px;flex:0 0 22px;border-radius:6px}
+  .mtile .num.lowc{color:#FFB4A8}
   .mprod .mhead{display:flex;gap:10px;align-items:center}
   .mimg{width:46px;height:46px;flex:0 0 46px;border-radius:10px;object-fit:cover;background:var(--grey)}
   .mline .nm{display:flex;gap:10px;align-items:center}.mline .mimg{width:30px;height:30px;flex-basis:30px;border-radius:7px}
@@ -1017,9 +1021,11 @@
     var items = merchItems(), groups = [];
     items.forEach(function (x) { var g = groups.filter(function (y) { return y.product === x.product; })[0]; if (!g) { g = { product: x.product, color: x.color, price: x.price, img: x.img, vars: [] }; groups.push(g); } if (!g.img && x.img) g.img = x.img; g.vars.push(x); });
     var units = 0, value = 0;
+    // Stock tiles look like the Home stats: small photo + name, big number, sizes underneath.
+    var tile = function (img, name, n, sub, low) { return '<div class="stile mtile"><div class="ssrc">' + mImg(img) + '<span>' + esc(name) + '</span></div><div class="snum"><span class="num' + (low ? ' lowc' : '') + '">' + n + '</span></div><div class="slab">' + sub + '</div></div>'; };
     var stock = groups.map(function (g) {
-      var tot = 0, chips = g.vars.map(function (v) { var n = merchStock(v.product, v.variant); tot += n; units += n; value += n * v.cost; return '<span class="' + (n <= 0 ? 'zero' : n <= 2 ? 'low' : '') + '">' + (v.variant && v.variant !== 'One size' ? esc(v.variant) + ' ' : '') + '<b>' + n + '</b></span>'; }).join('');
-      return '<div class="mprod"><div class="mhead">' + mImg(g.img) + '<div class="grow"><div class="row"><b>' + esc(g.product) + '</b><span class="mtot">' + tot + '</span></div><div class="small muted">' + [eur(g.price), g.color].filter(Boolean).map(esc).join(' · ') + '</div></div></div><div class="msz">' + chips + '</div></div>';
+      var tot = 0, parts = g.vars.map(function (v) { var n = merchStock(v.product, v.variant); tot += n; units += n; value += n * v.cost; return v.variant && v.variant !== 'One size' ? esc(v.variant) + ' ' + n : ''; }).filter(Boolean);
+      return tile(g.img, g.product, tot, parts.join(' · ') || eur(g.price), tot <= 2);
     }).join('');
     // vinyl
     var vr = vinylRows(), cnt = function (f) { return vr.filter(f).length; };
@@ -1045,10 +1051,9 @@
     var lost = D.rows.filter(function (r) { return /lost/i.test(r.vendor || '') || (r.cat === 'Merch' && /lost/i.test((r.sub || '') + ' ' + (r.desc || ''))); });
     lost = sorted(lost);
     var vFree = cnt(vinylFree), vLost = cnt(function (x) { return vinylStatus(x) === 'At Lost'; }), vStore = cnt(function (x) { return vinylStatus(x) === 'At the store'; });
-    stock = '<div class="mprod"><div class="mhead">' + mImg(VINYL_IMG) + '<div class="grow"><div class="row"><b>' + VINYL_NAME + '</b><span class="mtot">' + vFree + '</span></div><div class="small muted">' + eur(40) + ' direct · 2×12″ black · ' + vr.length + ' pressed</div></div></div>' +
-      '<div class="msz"><span class="' + (vFree <= 0 ? 'zero' : vFree <= 5 ? 'low' : '') + '">With us <b>' + vFree + '</b></span><span>At Lost <b>' + vLost + '</b></span><span>At stores <b>' + vStore + '</b></span></div></div>' + stock;
+    stock = tile(VINYL_IMG, VINYL_NAME, vFree, vLost + ' at Lost · ' + vStore + ' at stores', vFree <= 5) + stock;
     el.innerHTML = '<div class="row"><h1>Merch</h1><span class="row" style="gap:8px"><button class="pill" onclick="merchDialog(\'buy\')">+ Bought from Lost</button><button class="pill go" style="background:var(--pink);color:#141217;border-color:var(--pink)" onclick="merchDialog(\'sale\')">+ Sold at a gig</button></span></div>' +
-      '<div class="card stack" style="gap:12px"><div class="row"><h2>Stock</h2><span class="small muted">' + units + ' merch items · ' + eur(value) + ' at Lost price</span></div><div class="mstock">' + stock + '</div>' +
+      '<div class="card stack" style="gap:12px"><div class="row"><h2>Stock</h2><span class="small muted">' + units + ' merch items · ' + eur(value) + ' at Lost price</span></div><div class="stiles mstiles">' + stock + '</div>' +
         '<div class="small muted">Only what we bought from Lost and have with us. Fix numbers in the Sheet (Merch log, type Correction).</div></div>' +
       '<div class="card stack" style="gap:12px"><div class="row"><h2>Vinyl</h2><span class="s13 muted">' + vr.length + ' pressed</span></div>' +
         '<div class="mstock" style="grid-template-columns:repeat(auto-fill,minmax(130px,1fr))">' +
