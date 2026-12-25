@@ -598,6 +598,7 @@
   </section>
   <section id="v-side" class="stack hidden"></section>
   <section id="v-merch" class="stack hidden"></section>
+  <section id="v-vinyl" class="stack hidden"></section>
   <section id="v-entry" class="stack hidden"></section>
   <section id="v-todo" class="stack hidden"></section>
 
@@ -1052,13 +1053,6 @@
     var stores = {}; vr.filter(function (x) { return x.ch === 'Record store'; }).forEach(function (x) { var k = x.buyer.trim() || '?'; var s2 = stores[k] = stores[k] || { n: 0, sold: 0, paid: 0, city: x.city }; s2.n++; if (x.sold === 'Yes') s2.sold++; s2.paid += x.paid; });
     var storeList = Object.keys(stores).sort(function (a, b) { return stores[b].n - stores[a].n; }).map(function (k) { var s2 = stores[k];
       return '<div class="kv"><span>' + esc(k) + ' <span class="muted">· ' + esc(s2.city) + '</span></span><span>' + s2.n + ' cop' + (s2.n === 1 ? 'y' : 'ies') + (s2.sold ? ' · ' + s2.sold + ' sold' : '') + (s2.paid ? ' · ' + eur(s2.paid) : ' · <span class="muted">not paid</span>') + '</span></div>'; }).join('');
-    // "All" = every copy that has gone somewhere; the free ones have their own chip so the list stays short.
-    var F = ['All', 'Direct sale', 'Shopify', 'Record store', 'Gift', 'Free'];
-    var shown = vr.filter(function (x) { return MV.f === 'All' ? !vinylFree(x) : MV.f === 'Free' ? vinylFree(x) : x.ch === MV.f; });
-    var vlist = shown.slice(0, MV.lim).map(function (x) {
-      var sub = [x.ch ? vinylStatus(x) : '', x.city, x.date ? shortDate(x.date) : '', x.gig ? 'at ' + x.gig.replace(/^\d{4}-\d\d-\d\d /, '') : ''].filter(Boolean).join(' · ');
-      return '<div class="item" onclick="editRecord(\'Vinyl\',' + x.row + ',\'merch\')"><div class="dot" style="background:var(--grey);font-size:12px;font-weight:700">' + x.n + '</div><div class="grow"><div class="title">' + esc(x.buyer || (vinylFree(x) ? 'Free copy' : x.ch)) + '</div><div class="small muted">' + esc(sub) + '</div></div>' +
-        '<div class="amt" style="min-width:80px;text-align:right">' + (x.paid ? eur(x.paid) : '<span class="muted">—</span>') + '</div></div>'; }).join('');
     // sold at gigs
     var g = T('Gigs'), per = {};
     merchLog().filter(function (x) { return x.type === 'Sold at gig' && x.gig; }).forEach(function (x) { var k = per[x.gig] = per[x.gig] || { items: 0, vinyl: 0, eur: 0 }; k.items += -x.qty; k.eur += -x.qty * (x.price || 0); });
@@ -1078,10 +1072,26 @@
           [['Free', cnt(vinylFree)], ['Sold', sold.length + '<div class="small muted" style="font-weight:400;margin-top:2px">' + byCh('Direct sale') + ' direct · ' + byCh('Shopify') + ' Shopify · ' + byCh('Record store') + ' stores</div>'], ['At Lost (not sold)', cnt(function (x) { return vinylStatus(x) === 'At Lost'; })], ['At stores (not sold)', cnt(function (x) { return vinylStatus(x) === 'At the store'; })], ['Gifts', cnt(function (x) { return x.ch === 'Gift'; })], ['Received', eur(paid)]]
             .map(function (k) { return '<div class="mprod" style="gap:2px"><span class="small muted">' + k[0] + '</span><span class="num" style="font-size:20px">' + k[1] + '</span></div>'; }).join('') + '</div>' +
         (storeList ? '<details><summary class="s13" style="cursor:pointer">Record stores · ' + Object.keys(stores).length + '</summary><div class="stack" style="gap:0;margin-top:8px">' + storeList + '</div></details>' : '') +
-        '<div class="chips mchips">' + F.map(function (f) { return '<button class="chip' + (MV.f === f ? ' on' : '') + '" onclick="MV.f=\'' + f + '\';MV.lim=40;renderMerch()">' + f + '</button>'; }).join('') + '</div>' +
-        '<div class="list">' + (vlist || '<div class="s13 muted">Nothing here.</div>') + '</div>' + (shown.length > MV.lim ? '<button class="pill" onclick="MV.lim+=80;renderMerch()">Show more (' + (shown.length - MV.lim) + ')</button>' : '') + '</div>' +
+        '<button class="pill" onclick="MV.lim=40;show(\'vinyl\')">Vinyl Tracking · all ' + vr.length + ' copies →</button></div>' +
       '<div class="card stack" style="gap:8px"><h2>Sold at gigs</h2>' + (gigList ? '<div class="list">' + gigList + '</div>' : '<div class="s13 muted">Nothing yet. Use "+ Sold at a gig".</div>') + '</div>' +
       '<div class="card stack" style="gap:8px"><h2>Lost</h2><div class="small muted">Quarterly payout (sales − production − 20%) and their charges: add them in Finances with vendor Lost Serigraphy.</div>' + (lost.length ? '<div class="list">' + lost.map(itemHtml).join('') + '</div>' : '') + '</div>';
+    animIn(el);
+  }
+  // Vinyl Tracking: every numbered copy, filterable by channel; tap one to edit it.
+  function renderVinyl() {
+    var el = $('v-vinyl'), vr = vinylRows();
+    // "All" = every copy that has gone somewhere; the free ones have their own chip so the list stays short.
+    var F = ['All', 'Direct sale', 'Shopify', 'Record store', 'Gift', 'Free'];
+    var shown = vr.filter(function (x) { return MV.f === 'All' ? !vinylFree(x) : MV.f === 'Free' ? vinylFree(x) : x.ch === MV.f; });
+    var vlist = shown.slice(0, MV.lim).map(function (x) {
+      var sub = [x.ch ? vinylStatus(x) : '', x.city, x.date ? shortDate(x.date) : '', x.gig ? 'at ' + x.gig.replace(/^\d{4}-\d\d-\d\d /, '') : ''].filter(Boolean).join(' · ');
+      return '<div class="item" onclick="editRecord(\'Vinyl\',' + x.row + ',\'vinyl\')"><div class="dot" style="background:var(--grey);font-size:12px;font-weight:700">' + x.n + '</div><div class="grow"><div class="title">' + esc(x.buyer || (vinylFree(x) ? 'Free copy' : x.ch)) + '</div><div class="small muted">' + esc(sub) + '</div></div>' +
+        '<div class="amt" style="min-width:80px;text-align:right">' + (x.paid ? eur(x.paid) : '<span class="muted">—</span>') + '</div></div>'; }).join('');
+    el.innerHTML = '<div class="row" style="justify-content:flex-start"><button class="iconbtn" onclick="goBack()" aria-label="Back">‹</button><div class="grow"><div class="eyebrow">MERCH</div><h1 style="margin:0;font-size:22px">Vinyl Tracking</h1><div class="small muted">' + VINYL_NAME + ' · ' + vr.length + ' copies</div></div></div>' +
+      '<div class="card stack" style="gap:12px">' +
+        '<div class="chips mchips">' + F.map(function (f) { return '<button class="chip' + (MV.f === f ? ' on' : '') + '" onclick="MV.f=\'' + f + '\';MV.lim=40;renderVinyl()">' + f + '</button>'; }).join('') + '</div>' +
+        '<div class="list">' + (vlist || '<div class="s13 muted">Nothing here.</div>') + '</div>' + (shown.length > MV.lim ? '<button class="pill" onclick="MV.lim+=80;renderVinyl()">Show more (' + (shown.length - MV.lim) + ')</button>' : '') + '</div>' +
+'';
     animIn(el);
   }
   // The gig page: what was sold there, and a button to add it.
@@ -1293,7 +1303,7 @@
   }
 
   /* ---------- navigation ---------- */
-  var VIEWS = ['home', 'money', 'new', 'gigs', 'gig', 'music', 'side', 'rec', 'balance', 'todo', 'entry', 'contacts', 'projects', 'proj', 'company', 'person', 'merch'];
+  var VIEWS = ['home', 'money', 'new', 'gigs', 'gig', 'music', 'side', 'rec', 'balance', 'todo', 'entry', 'contacts', 'projects', 'proj', 'company', 'person', 'merch', 'vinyl'];
   function show(v) {
     var leaving = view;
     if (BULK && v !== leaving) bulkEnd();
@@ -1306,7 +1316,7 @@
     view = v;
     VIEWS.forEach(function (x) { document.getElementById('v-' + x).classList.toggle('hidden', x !== v); });
     if (v !== 'money' && v !== 'new' && v !== 'entry') MS = null;
-    var navKey = v === 'balance' ? 'money' : v === 'entry' ? 'money' : v === 'company' || v === 'person' ? (window.LASTNAV || 'home') : v === 'contacts' ? 'artists' : v === 'todo' || v === 'projects' || v === 'proj' ? 'home' : v === 'gig' ? 'gigs' : v === 'side' ? 'music' : v === 'rec' ? (recBack === 'side' ? 'music' : recBack) : v === 'new' ? 'money' : v;
+    var navKey = v === 'vinyl' ? 'merch' : v === 'balance' ? 'money' : v === 'entry' ? 'money' : v === 'company' || v === 'person' ? (window.LASTNAV || 'home') : v === 'contacts' ? 'artists' : v === 'todo' || v === 'projects' || v === 'proj' ? 'home' : v === 'gig' ? 'gigs' : v === 'side' ? 'music' : v === 'rec' ? (recBack === 'side' ? 'music' : recBack) : v === 'new' ? 'money' : v;
     if (navKey === 'music' && typeof MU !== 'undefined' && ((MU.tab === 'artists' && !MU.filter) || (MU.filter && MU.filter.type === 'artist'))) navKey = 'artists';
     if (v !== 'company' && v !== 'person') window.LASTNAV = navKey;
     document.querySelectorAll('nav.tab button[data-v]').forEach(function (b) { b.classList.toggle('on', b.dataset.v === navKey); });
@@ -1315,7 +1325,7 @@
     if (typeof markSubnav === 'function') markSubnav();
     var page = document.getElementById('v-' + v);
     if (page && leaving !== v) { page.classList.remove('fade'); void page.offsetWidth; page.classList.add('fade'); }
-    if (D) { if (v === 'merch') renderMerch(); else if (v === 'gig') renderGig(); else if (v === 'music') renderMusic(); else if (v === 'side') renderSide(); else if (v === 'todo') renderTodo(); else if (v === 'contacts') renderContacts(); else if (v === 'projects') renderProjects(); else if (v === 'proj') renderProj(); else if (v === 'company') renderCompany(); else if (v === 'person') renderPerson(); else if (v === 'entry') renderEntry(); else if (v === 'gigs') renderGigs(); else if (v === 'money') renderMoney(); animIn(page); }
+    if (D) { if (v === 'merch') renderMerch(); else if (v === 'vinyl') renderVinyl(); else if (v === 'gig') renderGig(); else if (v === 'music') renderMusic(); else if (v === 'side') renderSide(); else if (v === 'todo') renderTodo(); else if (v === 'contacts') renderContacts(); else if (v === 'projects') renderProjects(); else if (v === 'proj') renderProj(); else if (v === 'company') renderCompany(); else if (v === 'person') renderPerson(); else if (v === 'entry') renderEntry(); else if (v === 'gigs') renderGigs(); else if (v === 'money') renderMoney(); animIn(page); }
     window.scrollTo(0, 0);
     navPush();
   }
