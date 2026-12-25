@@ -517,7 +517,8 @@
       <label class="f"><span>Description</span><input class="inp" id="n-desc" placeholder="e.g. FB Ads for Portico"></label>
       <label class="f ns"><span>Related to (optional)</span><select class="inp" id="n-rel"></select></label>
       <div class="stack ns" style="gap:8px"><div class="seg" id="n-st"><button type="button" data-s="Complete" class="on">Complete</button><button type="button" data-s="Pending">Pending</button><button type="button" data-s="To check">To check</button></div>
-        <label class="f hidden" id="n-duewrap"><span>Due date</span><input class="inp" type="date" id="n-due"></label></div>
+        <label class="f hidden" id="n-duewrap"><span>Due date</span><input class="inp" type="date" id="n-due"></label>
+        <label class="cb"><input type="checkbox" id="n-nobal">Leave out of the balance between Gabri and Salvo <span class="small muted">(still counts in the totals)</span></label></div>
       <label class="f"><span id="n-ll">Receipt link (optional)</span><input class="inp" id="n-link" placeholder="Paste a Google Drive link"></label>
       <label class="f"><span>Notes (optional)</span><textarea class="inp" id="n-notes"></textarea></label>
       <div class="err s13" id="n-err"></div>
@@ -716,7 +717,8 @@
   function overdue(r) { return isPend(r) && r.due && r.due < today(); }
   // To check: the money moved (it counts), but something in the entry still needs a look
   function isChk(r) { return r && r.status === 'To check'; }
-  function pendTag(r) { if (isChk(r)) return '<span class="tag chk">To check</span>'; return isPend(r) ? '<span class="tag ' + (overdue(r) ? 'bad' : 'warn') + '">' + (r.due ? (overdue(r) ? 'Overdue · ' : 'Due ') + esc(shortDate(r.due)) : 'Pending') + '</span>' : ''; }
+  function pendTag(r) { return (r && r.nobal ? '<span class="tag">Not in balance</span> ' : '') + pendTag1(r); }
+  function pendTag1(r) { if (isChk(r)) return '<span class="tag chk">To check</span>'; return isPend(r) ? '<span class="tag ' + (overdue(r) ? 'bad' : 'warn') + '">' + (r.due ? (overdue(r) ? 'Overdue · ' : 'Due ') + esc(shortDate(r.due)) : 'Pending') + '</span>' : ''; }
   function monthRows(key) { return D.rows.filter(function (r) { return r.date.slice(0, 7) === key; }); }
   function sums(rows) {
     var i = 0, o = 0;
@@ -751,7 +753,7 @@
   function entryKey() { return 'entry:' + (N.row || 'new'); }
   function entrySnap() {
     return { kind: N.kind, cat: N.cat, sub: N.sub, g: $('n-g').value, s: $('n-s').value, date: $('n-date').value, vendor: $('n-vendor').value,
-             desc: $('n-desc').value, rel: $('n-rel').value, link: $('n-link').value, notes: $('n-notes').value, orig: N.orig, st: N.status, due: $('n-due').value };
+             desc: $('n-desc').value, rel: $('n-rel').value, link: $('n-link').value, notes: $('n-notes').value, orig: N.orig, st: N.status, due: $('n-due').value, nobal: $('n-nobal').checked };
   }
   function saveEntryDraft() {
     if (restoring || !D || !entryBase) return;
@@ -764,7 +766,7 @@
     if (!d) return false;
     if (N.row && JSON.stringify(d.orig) !== JSON.stringify(N.orig)) { store.del(entryKey()); return false; }
     restoring = true;
-    N.kind = d.kind; N.cat = d.cat; N.sub = d.sub; N.status = d.st || 'Complete'; $('n-due').value = d.due || '';
+    N.kind = d.kind; N.cat = d.cat; N.sub = d.sub; N.status = d.st || 'Complete'; $('n-due').value = d.due || ''; $('n-nobal').checked = !!d.nobal;
     $('n-g').value = d.g; $('n-s').value = d.s; $('n-date').value = d.date || today(); $('n-vendor').value = d.vendor;
     $('n-desc').value = d.desc; $('n-link').value = d.link; $('n-notes').value = d.notes;
     if (d.rel) setRelated(d.rel); else $('n-rel').value = '';
@@ -997,7 +999,7 @@
   }, true);
   new MutationObserver(function () { if (BULK) bulkMark(); }).observe(document.body, { childList: true, subtree: true });
 
-  var MONEY_BULK = [['Status', 'status'], ['Category', 'cat'], ['Vendor / payer', 'vendor'], ['Related to', 'related'], ['Description', 'desc'], ['Notes', 'notes'], ['Date', 'date']];
+  var MONEY_BULK = [['Status', 'status'], ['Balance', 'nobal'], ['Category', 'cat'], ['Vendor / payer', 'vendor'], ['Related to', 'related'], ['Description', 'desc'], ['Notes', 'notes'], ['Date', 'date']];
   function bulkFields() {
     if (BULK.table === 'Money') return MONEY_BULK.map(function (f) { return f[0]; });
     var t = T(BULK.table), skip = { Gigs: ['Gig', 'Date'], Tracks: ['Title'], Releases: ['Title'] }[BULK.table] || [];
@@ -1037,6 +1039,7 @@
       else if (f === 'Vendor / payer') box.innerHTML = '<label class="f"><span>Vendor / payer</span><input class="inp" id="bk-v" list="dl-vendor" autocomplete="off" placeholder="Leave empty to clear it"></label>';
       else if (f === 'Related to') box.innerHTML = '<label class="f"><span>Related to</span><select class="inp" id="bk-v">' + $('n-rel').innerHTML + '</select></label>';
       else if (f === 'Date') box.innerHTML = '<label class="f"><span>Date</span><input class="inp" type="date" id="bk-v"></label>';
+      else if (f === 'Balance') box.innerHTML = '<label class="f"><span>Balance between Gabri and Salvo</span><select class="inp" id="bk-v"><option value="">Counts</option><option value="yes">Left out</option></select></label>';
       else if (f === 'Status') box.innerHTML = '<label class="f"><span>Status</span><select class="inp" id="bk-v"><option>Complete</option><option>Pending</option><option>To check</option></select></label>';
       else if (f === 'Notes') box.innerHTML = '<label class="f"><span>Notes</span><textarea class="inp" id="bk-v"></textarea></label>';
       else box.innerHTML = '<label class="f"><span>' + esc(f) + '</span><input class="inp" id="bk-v"></label>';
@@ -1052,7 +1055,8 @@
     var f = $('bk-field').value;
     if (BULK.table === 'Money') {
       if (f === 'Category') { var c = $('bk-cat').value, sb = $('bk-sub').value; return { ok: !!c, err: c ? '' : 'Choose a category.', cat: c, sub: sb, cmp: (c + '|' + sb).toLowerCase(), show: [c, sb].filter(Boolean).join(' · ') }; }
-      var v = $('bk-v').value.trim(); return { ok: true, v: v, cmp: v.toLowerCase(), show: v };
+      var v = $('bk-v').value.trim(); if (f === 'Balance') return { ok: true, v: v, cmp: v, show: v ? 'Left out' : 'Counts' };
+      return { ok: true, v: v, cmp: v.toLowerCase(), show: v };
     }
     var t = T(BULK.table), col = t.cols[ci(t, f)], el = $('bk-v'), x = col.type === 'bool' ? el.checked : el.value.trim();
     if (x !== '' && (col.type === 'number' || col.fmt === 'euro' || col.fmt === 'percent')) { var nn = parseAmt(x); if (isNaN(nn)) return { ok: false, err: '"' + f + '" must be a number.' }; x = col.fmt === 'percent' ? nn / 100 : nn; }
@@ -1061,6 +1065,7 @@
   function bulkCur(r) {
     var f = $('bk-field').value;
     if (BULK.table === 'Money') { if (f === 'Category') return { cmp: ((r.cat || '') + '|' + (r.sub || '')).toLowerCase(), show: [r.cat, r.sub].filter(Boolean).join(' · '), empty: !r.cat };
+      if (f === 'Balance') return { cmp: r.nobal ? 'yes' : '', show: r.nobal ? 'Left out' : 'Counts', empty: !r.nobal };
       var k = MONEY_BULK.filter(function (m) { return m[0] === f; })[0][1], v = String(r[k] || ''); return { cmp: v.trim().toLowerCase(), show: v, empty: !v.trim() }; }
     var t = T(BULK.table), col = t.cols[ci(t, f)], raw = val(t, r, f);
     if (col.type === 'bool') { var b = raw === true || String(raw).toUpperCase() === 'TRUE'; return { cmp: String(b), show: b ? 'Yes' : 'No', empty: !b }; }
@@ -1089,8 +1094,8 @@
     bulkRows().forEach(function (r) {
       var c = bulkCur(r); if (c.cmp === nv.cmp || (!all && !c.empty)) return;
       if (BULK.table === 'Money') {
-        var e = { type: r.type, cat: r.cat, sub: r.sub, gabri: r.gabri, salvo: r.salvo, date: r.date, vendor: r.vendor, desc: r.desc, related: r.related, link: r.link, notes: r.notes, status: r.status || 'Complete', due: r.due };
-        if (f === 'Category') { e.cat = nv.cat; e.sub = nv.sub; } else e[MONEY_BULK.filter(function (m) { return m[0] === f; })[0][1]] = nv.v;
+        var e = { type: r.type, cat: r.cat, sub: r.sub, gabri: r.gabri, salvo: r.salvo, date: r.date, vendor: r.vendor, desc: r.desc, related: r.related, link: r.link, notes: r.notes, status: r.status || 'Complete', due: r.due, nobal: !!r.nobal };
+        if (f === 'Category') { e.cat = nv.cat; e.sub = nv.sub; } else if (f === 'Balance') e.nobal = nv.v === 'yes'; else e[MONEY_BULK.filter(function (m) { return m[0] === f; })[0][1]] = nv.v;
         items.push({ row: r.row, label: bulkLabel(r), orig: { date: r.date, desc: r.desc, gabri: r.gabri, salvo: r.salvo }, e: e });
       } else { var v = {}; v[f] = nv.v; items.push({ row: r.row, label: bulkLabel(r), orig: r.v, values: v }); }
     });
@@ -1925,7 +1930,7 @@
       r = D.rows.filter(function (x) { return x.row === key; })[0]; if (!r) return null;
       var inc = r.type === 'Income';
       return { eyebrow: String(r.type).toUpperCase(), title: (inc ? '+' : r.type === 'Expense' ? '-' : '') + eur(total(r)), sub: esc(r.desc || r.cat || ''),
-        rows: [['Date', esc(shortDate(r.date))], ['Status', isPend(r) || isChk(r) ? pendTag(r) : r.type === 'Settle-up' ? '' : 'Complete'], [inc ? 'Payer' : 'Vendor', r.vendor ? nameLink(r.vendor, 'company') : ''], ['Category', esc([r.cat, r.sub].filter(Boolean).join(' · '))],
+        rows: [['Date', esc(shortDate(r.date))], ['Status', isPend(r) || isChk(r) || r.nobal ? pendTag(r) : r.type === 'Settle-up' ? '' : 'Complete'], [inc ? 'Payer' : 'Vendor', r.vendor ? nameLink(r.vendor, 'company') : ''], ['Category', esc([r.cat, r.sub].filter(Boolean).join(' · '))],
           ['Related to', esc(String(r.related || '').replace(/^(Gig|Track|Release|Project): /, ''))], ['Gabri · Salvo', r.type === 'Settle-up' ? '' : eur(r.gabri || 0) + ' · ' + eur(r.salvo || 0)]], open: 'Open entry', dup: r.row };
     }
     if (kind === 'proj') {
@@ -3632,6 +3637,7 @@
     N = { kind: 'Expense', cat: '', sub: '', row: null, orig: null, status: 'Complete' };
     ['n-g', 'n-s', 'n-vendor', 'n-desc', 'n-link', 'n-notes', 'n-due'].forEach(function (id) { document.getElementById(id).value = ''; });
     document.getElementById('n-date').value = today();
+    $('n-nobal').checked = false;
     document.getElementById('n-rel').value = '';
     document.getElementById('n-err').textContent = '';
     $('n-draft').classList.add('hidden');
@@ -3650,7 +3656,7 @@
     var data = { type: N.kind, cat: N.cat, sub: N.sub, gabri: g, salvo: s, date: document.getElementById('n-date').value,
       vendor: document.getElementById('n-vendor').value, desc: document.getElementById('n-desc').value,
       related: document.getElementById('n-rel').value, link: document.getElementById('n-link').value, notes: document.getElementById('n-notes').value,
-      status: set ? (N.status === 'To check' ? 'To check' : 'Complete') : (N.status || 'Complete'), due: N.status === 'Pending' ? $('n-due').value : '' };
+      status: set ? (N.status === 'To check' ? 'To check' : 'Complete') : (N.status || 'Complete'), due: N.status === 'Pending' ? $('n-due').value : '', nobal: !set && $('n-nobal').checked };
     var back = prevView === 'gig' ? 'gig' : 'money';
     var btn = document.getElementById('n-save');
     var key = entryKey(), editedRow = N.row, done = function () { store.del(key); resetForm(); MS = editedRow ? { row: editedRow } : null; };
@@ -3663,7 +3669,7 @@
     if (!r) return;
     N = { kind: ['Income', 'Expense', 'Settle-up'].indexOf(r.type) > -1 ? r.type : 'Expense', cat: r.cat, sub: r.sub, row: r.row,
           orig: { date: r.date, desc: r.desc, gabri: r.gabri, salvo: r.salvo }, status: r.status || 'Complete' };
-    $('n-due').value = r.due || '';
+    $('n-due').value = r.due || ''; $('n-nobal').checked = !!r.nobal;
     document.getElementById('n-g').value = r.gabri ? amt2(r.gabri) : '';
     document.getElementById('n-s').value = r.salvo ? amt2(r.salvo) : '';
     document.getElementById('n-date').value = r.date || today();
@@ -3691,7 +3697,7 @@
     $('n-vendor').value = r.vendor || '';
     $('n-desc').value = r.desc || '';
     $('n-link').value = '';
-    $('n-notes').value = r.notes || '';
+    $('n-notes').value = r.notes || ''; $('n-nobal').checked = !!r.nobal;
     if (r.related) setRelated(r.related); else $('n-rel').value = '';
     $('n-err').textContent = '';
     renderForm();

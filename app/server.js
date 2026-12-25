@@ -118,7 +118,9 @@ function getData() {
       original: mm['Original amount'] === undefined ? '' : String(r[mm['Original amount']] || ''),
       // Status: empty or "Complete" = the money moved; "Pending" = expected / to pay, with an optional due date
       status: mm['Status'] === undefined ? '' : (function (x) { return x === 'Pending' || x === 'To check' ? x : 'Complete'; })(String(r[mm['Status']] || '').trim()),
-      due: mm['Due date'] === undefined ? '' : iso_(r[mm['Due date']])
+      due: mm['Due date'] === undefined ? '' : iso_(r[mm['Due date']]),
+      // Out of balance: counts in the totals, but not in what Gabri and Salvo owe each other
+      nobal: mm['Out of balance'] !== undefined && /^(yes|true)$/i.test(String(r[mm['Out of balance']]).trim())
     });
   });
 
@@ -190,7 +192,8 @@ function writeRow_(money, mm, row, e) {
     'Link (receipt / proof)': e.link || '',
     'Notes': e.notes || '',
     'Status': e.status === 'To check' ? 'To check' : !isSettle && e.status === 'Pending' ? 'Pending' : 'Complete',
-    'Due date': !isSettle && e.status === 'Pending' && e.due ? toDate_(e.due) : ''
+    'Due date': !isSettle && e.status === 'Pending' && e.due ? toDate_(e.due) : '',
+    'Out of balance': !isSettle && e.nobal ? 'Yes' : ''
   };
   Object.keys(values).forEach(function (h) {
     if (mm[h] !== undefined) money.getRange(row, mm[h] + 1).setValue(values[h]);
