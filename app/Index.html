@@ -354,6 +354,7 @@
   .tl .n{width:22px;color:var(--muted);text-align:right;font-variant-numeric:tabular-nums;flex-shrink:0}
   .tl .isrc{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
   .tag.warn{background:#3A2321;color:#FFB4A8}
+  .tag.chk{background:#2E2A1A;color:#F2D27A}
   .tag.bad{background:#4A1F24;color:#FF8A8A;font-weight:700}
   .song{width:32px;height:32px;border-radius:16px;background:var(--pinkT);color:var(--pink);display:flex;align-items:center;justify-content:center;flex-shrink:0;font-size:15px}
   .side{display:none}
@@ -515,7 +516,7 @@
       </div>
       <label class="f"><span>Description</span><input class="inp" id="n-desc" placeholder="e.g. FB Ads for Portico"></label>
       <label class="f ns"><span>Related to (optional)</span><select class="inp" id="n-rel"></select></label>
-      <div class="stack ns" style="gap:8px"><div class="seg" id="n-st"><button type="button" data-s="Complete" class="on">Complete</button><button type="button" data-s="Pending">Pending</button></div>
+      <div class="stack ns" style="gap:8px"><div class="seg" id="n-st"><button type="button" data-s="Complete" class="on">Complete</button><button type="button" data-s="Pending">Pending</button><button type="button" data-s="To check">To check</button></div>
         <label class="f hidden" id="n-duewrap"><span>Due date</span><input class="inp" type="date" id="n-due"></label></div>
       <label class="f"><span id="n-ll">Receipt link (optional)</span><input class="inp" id="n-link" placeholder="Paste a Google Drive link"></label>
       <label class="f"><span>Notes (optional)</span><textarea class="inp" id="n-notes"></textarea></label>
@@ -713,7 +714,9 @@
   // Pending = not paid or received yet: listed, but left out of every total and of the balance
   function isPend(r) { return r && r.status === 'Pending'; }
   function overdue(r) { return isPend(r) && r.due && r.due < today(); }
-  function pendTag(r) { return isPend(r) ? '<span class="tag ' + (overdue(r) ? 'bad' : 'warn') + '">' + (r.due ? (overdue(r) ? 'Overdue · ' : 'Due ') + esc(shortDate(r.due)) : 'Pending') + '</span>' : ''; }
+  // To check: the money moved (it counts), but something in the entry still needs a look
+  function isChk(r) { return r && r.status === 'To check'; }
+  function pendTag(r) { if (isChk(r)) return '<span class="tag chk">To check</span>'; return isPend(r) ? '<span class="tag ' + (overdue(r) ? 'bad' : 'warn') + '">' + (r.due ? (overdue(r) ? 'Overdue · ' : 'Due ') + esc(shortDate(r.due)) : 'Pending') + '</span>' : ''; }
   function monthRows(key) { return D.rows.filter(function (r) { return r.date.slice(0, 7) === key; }); }
   function sums(rows) {
     var i = 0, o = 0;
@@ -1034,7 +1037,7 @@
       else if (f === 'Vendor / payer') box.innerHTML = '<label class="f"><span>Vendor / payer</span><input class="inp" id="bk-v" list="dl-vendor" autocomplete="off" placeholder="Leave empty to clear it"></label>';
       else if (f === 'Related to') box.innerHTML = '<label class="f"><span>Related to</span><select class="inp" id="bk-v">' + $('n-rel').innerHTML + '</select></label>';
       else if (f === 'Date') box.innerHTML = '<label class="f"><span>Date</span><input class="inp" type="date" id="bk-v"></label>';
-      else if (f === 'Status') box.innerHTML = '<label class="f"><span>Status</span><select class="inp" id="bk-v"><option>Complete</option><option>Pending</option></select></label>';
+      else if (f === 'Status') box.innerHTML = '<label class="f"><span>Status</span><select class="inp" id="bk-v"><option>Complete</option><option>Pending</option><option>To check</option></select></label>';
       else if (f === 'Notes') box.innerHTML = '<label class="f"><span>Notes</span><textarea class="inp" id="bk-v"></textarea></label>';
       else box.innerHTML = '<label class="f"><span>' + esc(f) + '</span><input class="inp" id="bk-v"></label>';
       var cat = $('bk-cat'); if (cat) cat.onchange = function () { $('bk-sub').innerHTML = '<option value="">—</option>' + (D.subs[cat.value] || []).map(function (c) { return '<option>' + esc(c) + '</option>'; }).join(''); };
@@ -1394,6 +1397,7 @@
   function relTracks() { var tr = T('Tracks'); return tr ? tr.rows.filter(function (r) { return /released/i.test(val(tr, r, 'Status')); }) : []; }
   function blank(t, r, c) { return !String(val(t, r, c) == null ? '' : val(t, r, c)).trim(); }
   var TODOS = {
+    tocheck: { text: 'finance entries to check', title: 'Finance entries to check', table: 'Money', rows: function () { return sorted(D.rows.filter(isChk)); } },
     overdue: { text: 'overdue payments', title: 'Overdue payments', table: 'Money', rows: function () { return D.rows.filter(overdue).sort(function (a, b) { return a.due < b.due ? -1 : 1; }); } },
     nodue: { text: 'pending entries without a due date', title: 'Pending without a due date', table: 'Money', rows: function () { return sorted(D.rows.filter(function (r) { return isPend(r) && !r.due; })); } },
     invoiced: { text: 'invoiced gigs with no pending income', title: 'Invoiced gigs: add the expected income', table: 'Gigs', col: 'Status', rows: function () {
@@ -1921,7 +1925,7 @@
       r = D.rows.filter(function (x) { return x.row === key; })[0]; if (!r) return null;
       var inc = r.type === 'Income';
       return { eyebrow: String(r.type).toUpperCase(), title: (inc ? '+' : r.type === 'Expense' ? '-' : '') + eur(total(r)), sub: esc(r.desc || r.cat || ''),
-        rows: [['Date', esc(shortDate(r.date))], ['Status', isPend(r) ? pendTag(r) : r.type === 'Settle-up' ? '' : 'Complete'], [inc ? 'Payer' : 'Vendor', r.vendor ? nameLink(r.vendor, 'company') : ''], ['Category', esc([r.cat, r.sub].filter(Boolean).join(' · '))],
+        rows: [['Date', esc(shortDate(r.date))], ['Status', isPend(r) || isChk(r) ? pendTag(r) : r.type === 'Settle-up' ? '' : 'Complete'], [inc ? 'Payer' : 'Vendor', r.vendor ? nameLink(r.vendor, 'company') : ''], ['Category', esc([r.cat, r.sub].filter(Boolean).join(' · '))],
           ['Related to', esc(String(r.related || '').replace(/^(Gig|Track|Release|Project): /, ''))], ['Gabri · Salvo', r.type === 'Settle-up' ? '' : eur(r.gabri || 0) + ' · ' + eur(r.salvo || 0)]], open: 'Open entry', dup: r.row };
     }
     if (kind === 'proj') {
@@ -3646,7 +3650,7 @@
     var data = { type: N.kind, cat: N.cat, sub: N.sub, gabri: g, salvo: s, date: document.getElementById('n-date').value,
       vendor: document.getElementById('n-vendor').value, desc: document.getElementById('n-desc').value,
       related: document.getElementById('n-rel').value, link: document.getElementById('n-link').value, notes: document.getElementById('n-notes').value,
-      status: set ? 'Complete' : (N.status || 'Complete'), due: N.status === 'Pending' ? $('n-due').value : '' };
+      status: set ? (N.status === 'To check' ? 'To check' : 'Complete') : (N.status || 'Complete'), due: N.status === 'Pending' ? $('n-due').value : '' };
     var back = prevView === 'gig' ? 'gig' : 'money';
     var btn = document.getElementById('n-save');
     var key = entryKey(), editedRow = N.row, done = function () { store.del(key); resetForm(); MS = editedRow ? { row: editedRow } : null; };

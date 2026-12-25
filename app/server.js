@@ -117,7 +117,7 @@ function getData() {
       notes: String(r[col_(mm, 'Notes')]),
       original: mm['Original amount'] === undefined ? '' : String(r[mm['Original amount']] || ''),
       // Status: empty or "Complete" = the money moved; "Pending" = expected / to pay, with an optional due date
-      status: mm['Status'] === undefined ? '' : (String(r[mm['Status']] || '').trim() === 'Pending' ? 'Pending' : 'Complete'),
+      status: mm['Status'] === undefined ? '' : (function (x) { return x === 'Pending' || x === 'To check' ? x : 'Complete'; })(String(r[mm['Status']] || '').trim()),
       due: mm['Due date'] === undefined ? '' : iso_(r[mm['Due date']])
     });
   });
@@ -189,7 +189,7 @@ function writeRow_(money, mm, row, e) {
     'Related to': isSettle ? '' : (e.related || ''),
     'Link (receipt / proof)': e.link || '',
     'Notes': e.notes || '',
-    'Status': !isSettle && e.status === 'Pending' ? 'Pending' : 'Complete',
+    'Status': e.status === 'To check' ? 'To check' : !isSettle && e.status === 'Pending' ? 'Pending' : 'Complete',
     'Due date': !isSettle && e.status === 'Pending' && e.due ? toDate_(e.due) : ''
   };
   Object.keys(values).forEach(function (h) {
