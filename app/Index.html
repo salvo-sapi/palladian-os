@@ -1394,6 +1394,12 @@
   function relTracks() { var tr = T('Tracks'); return tr ? tr.rows.filter(function (r) { return /released/i.test(val(tr, r, 'Status')); }) : []; }
   function blank(t, r, c) { return !String(val(t, r, c) == null ? '' : val(t, r, c)).trim(); }
   var TODOS = {
+    overdue: { text: 'overdue payments', title: 'Overdue payments', table: 'Money', rows: function () { return D.rows.filter(overdue).sort(function (a, b) { return a.due < b.due ? -1 : 1; }); } },
+    nodue: { text: 'pending entries without a due date', title: 'Pending without a due date', table: 'Money', rows: function () { return sorted(D.rows.filter(function (r) { return isPend(r) && !r.due; })); } },
+    invoiced: { text: 'invoiced gigs with no pending income', title: 'Invoiced gigs: add the expected income', table: 'Gigs', col: 'Status', rows: function () {
+      var g = T('Gigs'); if (!g) return [];
+      return g.rows.filter(function (r) { if (!/invoice/i.test(val(g, r, 'Status'))) return false; var l = 'Gig: ' + gigLabel(g, r);
+        return !D.rows.some(function (x) { return x.type === 'Income' && x.related === l; }); }); } },
     isrc: { text: 'released songs without ISRC', title: 'Songs without ISRC', table: 'Tracks', col: 'ISRC', rows: function () { return relTracks().filter(function (r) { return blank(T('Tracks'), r, 'ISRC'); }); } },
     song: { text: 'released songs without the song file', title: 'Songs without the song file', table: 'Tracks', col: 'Song link', rows: function () { return relTracks().filter(function (r) { return blank(T('Tracks'), r, 'Song link'); }); } },
     splits: { text: 'released songs without splits', title: 'Songs without splits', table: 'Tracks', rows: function () {
@@ -1435,7 +1441,7 @@
       return '<div class="todo-row">' + artHtml(art) + '<div class="grow stack" style="gap:2px;min-width:0"><div class="t lnk" data-go="' + (isT ? 'trk' : 'rel') + '" data-k="' + esc(title) + '">' + esc(title) + '</div><div class="small muted">' + sub + '</div></div>' + right + '</div>';
     }).join('') + '</div>';
     el.innerHTML = '<div class="row" style="justify-content:flex-start"><button class="iconbtn" onclick="goBack()" aria-label="Back">‹</button><div class="grow"><div class="eyebrow">TO DO</div><h1 style="font-size:24px">' + esc(d.title) + '</h1></div></div>' +
-      '<div class="s13 muted">' + (rows.length ? rows.length + ' left' + (d.col && TD !== 'confirm' ? '. Fill it in right here and tap ✓.' : '. Tap one to fix it.') : '') + '</div>' +
+      '<div class="s13 muted">' + (rows.length ? rows.length + ' left' + (d.col && TD !== 'confirm' && TD !== 'invoiced' ? '. Fill it in right here and tap ✓.' : TD === 'invoiced' ? '. Open the gig and tap + Add income, set to Pending with its due date.' : '. Tap one to fix it.') : '') + '</div>' +
       (rows.length ? html : '<div class="card s13 muted">Nothing missing here. Nice.</div>');
   }
 
