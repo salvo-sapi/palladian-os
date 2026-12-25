@@ -67,7 +67,8 @@ function firstEmptyRow_(sh, colIndex0, startRow) {
 function saveAndLoad(method, args) {
   const fns = { addEntry: addEntry, addRecord: addRecord, addSettle: addSettle, addSplitPair: addSplitPair, deleteEntry: deleteEntry,
     deleteRecord: deleteRecord, deleteSplitPair: deleteSplitPair, saveSetlist: saveSetlist, saveTrackFull: saveTrackFull,
-    updateEntry: updateEntry, updateRecord: updateRecord, updateSplitPair: updateSplitPair, bulkUpdate: bulkUpdate };
+    updateEntry: updateEntry, updateRecord: updateRecord, updateSplitPair: updateSplitPair, bulkUpdate: bulkUpdate,
+    merchSale: merchSale, merchBuy: merchBuy };
   if (!fns[method]) throw new Error('Unknown action: ' + method);
   const result = fns[method].apply(null, args || []);
   return { result: result, data: getData() };
@@ -296,7 +297,7 @@ function addSettle(s) {
 
 /* ---------- generic tabs: Gigs, Tracks, Releases, Splits, Contacts ---------- */
 
-const TABLES = ['Gigs', 'Tracks', 'Releases', 'Tracklists', 'Splits', 'Credits', 'Setlists', 'Artists', 'Companies', 'Roles', 'Contacts', 'Projects'];
+const TABLES = ['Gigs', 'Tracks', 'Releases', 'Tracklists', 'Splits', 'Credits', 'Setlists', 'Artists', 'Companies', 'Roles', 'Contacts', 'Projects', 'Merch', 'Merch log', 'Vinyl'];
 // The column that names each row: renaming it carries the new name everywhere it's used.
 const KEY_COL = { Artists: 'Artist', Companies: 'Company', Contacts: 'Name', Projects: 'Project' };
 
@@ -316,6 +317,8 @@ function readTable_(name) {
 
   if (sh.getMaxRows() >= 2) {
     const r2 = sh.getRange(2, 1, 1, lastCol);
+    // A column whose first row is a formula (e.g. Merch "Stock (auto)") is worked out by the Sheet: never written.
+    r2.getFormulas()[0].forEach(function (f, i) { if (f) cols[i].auto = true; });
     const dvs = r2.getDataValidations()[0];
     const fmts = r2.getNumberFormats()[0];
     const C = SpreadsheetApp.DataValidationCriteria;
@@ -539,6 +542,78 @@ function bulkUpdate(name, items) {
     catch (e) { out.failed.push({ row: it.row, label: it.label || '', msg: e.message }); }
   });
   return out;
+}
+
+/* ---------- merch ---------- */
+// Split a total between Gabri and Salvo: who = 'Gabri' | 'Salvo' | 'Split'.
+function splitWho_(total, who) {
+  total = Math.round(num_(total) * 100) / 100;
+  if (who === 'Gabri') return { g: total, s: 0 };
+  if (who === 'Salvo') return { g: 0, s: total };
+  const g = Math.round(total * 50) / 100; return { g: g, s: Math.round((total - g) * 100) / 100 };
+}
+function merchLogRows_(date, items, type, gig) {
+  const sh = sheet_('Merch log'), h = headers_(sh);
+  items.forEach(function (it) {
+    const q = Math.round(num_(it.qty)); if (!q) return;
+    const row = firstEmptyRow_(sh, col_(h, 'Date')); if (row > sh.getMaxRows()) sh.insertRowsAfter(sh.getMaxRows(), 100);
+    const v = { 'Date': toDate_(date), 'Product': it.product, 'Variant': it.variant || '', 'Qty': type === 'Bought from Lost' ? q : -q, 'Type': type,
+      'Price each (€)': it.price === '' || it.price == null ? '' : num_(it.price), 'Gig': gig || '', 'Notes': it.notes || '' };
+    Object.keys(v).forEach(function (k) { if (h[k] !== undefined) sh.getRange(row, h[k] + 1).setValue(v[k]); });
+  });
+}
+// Merch sold at a gig: stock goes down (Merch log), vinyl copies are taken from the next free numbers,
+// and one Finances income line "Merch · <gig>" holds the total.
+function merchSale(p) {
+  return withLock_(function () {
+    if (!p || !p.gig) throw new Error('Choose the gig.');
+    const items = (p.items || []).filter(function (it) { return Math.round(num_(it.qty)) > 0; });
+    const vq = Math.round(num_(p.vinyl && p.vinyl.qty)), vp = num_(p.vinyl && p.vinyl.price);
+    let total = items.reduce(function (t, it) { return t + Math.round(num_(it.qty)) * num_(it.price); }, 0) + vq * vp;
+    if (!items.length && !vq) throw new Error('Add at least one item.');
+    merchLogRows_(p.date, items, 'Sold at gig', p.gig);
+    let nums = [];
+    if (vq) {
+      const vs = sheet_('Vinyl'), vh = headers_(vs), n = vs.getLastRow() - 1;
+      const data = vs.getRange(2, 1, n, vs.getLastColumn()).getValues();
+      for (let i = 0; i < data.length && nums.length < vq; i++) {
+        if (String(data[i][vh.Channel]).trim() || String(data[i][vh.Buyer] || '').trim()) continue;
+        const r = i + 2, set = { 'Channel': 'Direct sale', 'Price': vp, 'Paid (€)': vp, 'Sold': 'Yes', 'Date': toDate_(p.date), 'Gig': p.gig };
+        Object.keys(set).forEach(function (k) { if (vh[k] !== undefined) vs.getRange(r, vh[k] + 1).setValue(set[k]); });
+        nums.push(data[i][vh['#']]);
+      }
+      if (nums.length < vq) throw new Error('Only ' + nums.length + ' vinyl copies are still free.');
+    }
+    if (total > 0) {
+      const money = sheet_('Money'), mm = headers_(money), row = firstEmptyRow_(money, col_(mm, 'Date'));
+      if (row > money.getMaxRows()) money.insertRowsAfter(money.getMaxRows(), 100);
+      const sp = splitWho_(total, p.who);
+      const what = items.map(function (it) { return Math.round(num_(it.qty)) + '× ' + it.product + (it.variant && it.variant !== 'One size' ? ' ' + it.variant : ''); })
+        .concat(vq ? [vq + '× Vinyl (#' + nums.join(', #') + ')'] : []).join(' · ');
+      writeRow_(money, mm, row, { type: 'Income', cat: 'Merch', sub: '', gabri: sp.g, salvo: sp.s, date: p.date,
+        desc: 'Merch · ' + String(p.gigName || p.gig).trim(), related: 'Gig: ' + p.gig, notes: what, status: 'Complete' });
+    }
+    SpreadsheetApp.flush();
+    return { total: total, vinyl: nums };
+  });
+}
+// Merch bought from Lost: stock goes up, and one Finances expense for the total.
+function merchBuy(p) {
+  return withLock_(function () {
+    const items = (p.items || []).filter(function (it) { return Math.round(num_(it.qty)) > 0; });
+    if (!items.length) throw new Error('Add at least one item.');
+    merchLogRows_(p.date, items, 'Bought from Lost', '');
+    const total = num_(p.total) || items.reduce(function (t, it) { return t + Math.round(num_(it.qty)) * num_(it.price); }, 0);
+    if (total > 0) {
+      const money = sheet_('Money'), mm = headers_(money), row = firstEmptyRow_(money, col_(mm, 'Date'));
+      if (row > money.getMaxRows()) money.insertRowsAfter(money.getMaxRows(), 100);
+      const sp = splitWho_(total, p.who);
+      writeRow_(money, mm, row, { type: 'Expense', cat: 'Merch', sub: '', gabri: sp.g, salvo: sp.s, date: p.date, vendor: 'Lost Serigraphy',
+        desc: 'Merch from Lost', notes: items.map(function (it) { return Math.round(num_(it.qty)) + '× ' + it.product + (it.variant && it.variant !== 'One size' ? ' ' + it.variant : ''); }).join(' · '), status: 'Complete' });
+    }
+    SpreadsheetApp.flush();
+    return { total: total };
+  });
 }
 
 function updateRecord(name, row, orig, values) {
