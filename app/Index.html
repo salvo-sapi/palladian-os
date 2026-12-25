@@ -1069,7 +1069,7 @@
     var lost = D.rows.filter(function (r) { return /lost/i.test(r.vendor || '') || (r.cat === 'Merch' && /lost/i.test((r.sub || '') + ' ' + (r.desc || ''))); });
     lost = sorted(lost);
     var vFree = cnt(vinylFree), vLost = cnt(function (x) { return vinylStatus(x) === 'At Lost'; }), vStore = cnt(function (x) { return vinylStatus(x) === 'At the store'; });
-    stock = tile(VINYL_NAME, 'vinyl', vFree, vLost + ' Lost · ' + vStore + ' stores', vFree <= 5, VINYL_IMG) + stock;
+    stock = tile(VINYL_NAME, 'vinyl', vFree, 'Lost ' + vLost + ' · Stores ' + vStore, vFree <= 5, VINYL_IMG) + stock;
     el.innerHTML = '<div class="row"><h1>Merch</h1><span class="row" style="gap:8px"><button class="pill" onclick="merchDialog(\'buy\')">+ Bought from Lost</button><button class="pill go" style="background:var(--pink);color:#141217;border-color:var(--pink)" onclick="merchDialog(\'sale\')">+ Sold at a gig</button></span></div>' +
       '<div class="card stack" style="gap:12px"><div class="row"><h2>Stock</h2><span class="small muted">' + units + ' merch items · ' + eur(value) + ' at Lost price</span></div><div class="stiles mstiles">' + stock + '</div>' +
         '<div class="small muted">Only what we bought from Lost and have with us. Fix numbers in the Sheet (Merch log, type Correction).</div></div>' +
