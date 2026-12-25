@@ -464,6 +464,9 @@
   #bulkbar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(84px + env(safe-area-inset-bottom));z-index:70;background:var(--card);border:1px solid var(--line2);border-radius:99px;padding:6px 6px 6px 16px;display:flex;align-items:center;gap:10px;box-shadow:0 12px 30px -10px rgba(0,0,0,.6);white-space:nowrap;max-width:calc(100vw - 20px)}
   @media (min-width:900px){#bulkbar{bottom:24px}}
   #bulkbar .pill{height:36px} #bulkbar .go{background:var(--pink);color:#141217;border-color:var(--pink)} #bulkbar .go:disabled{opacity:.4}
+  #sldig{position:fixed;inset:0;z-index:80;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:16px}
+  #sldig .box{background:var(--card);border:1px solid var(--line2);border-radius:20px;padding:20px;max-width:720px;width:100%;max-height:calc(100vh - 32px);overflow-y:auto;display:flex;flex-direction:column;gap:12px}
+  table.sld td,table.sld th{padding:8px 10px;font-size:13px}
   #bulkdlg{position:fixed;inset:0;z-index:80;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:16px}
   #bulkdlg .box{background:var(--card);border:1px solid var(--line2);border-radius:20px;padding:20px;max-width:460px;width:100%;max-height:calc(100vh - 32px);overflow-y:auto;display:flex;flex-direction:column;gap:12px}
   #bulkdlg .warnbox{background:rgba(255,186,120,.08);border:1px solid rgba(255,186,120,.35);border-radius:12px;padding:10px 12px;font-size:13px;display:flex;flex-direction:column;gap:4px}
@@ -2464,6 +2467,39 @@
     document.body.classList.add('printing');
     setTimeout(function () { window.print(); }, 50);
   }
+  // Digital setlist: # · title · composer (Credits "Written by") · ISRC, ready to copy for a venue, promoter or collecting society.
+  var SLD = null;
+  function slDigitalRows(label) {
+    var tr = trkT(), cr = T('Credits'), k = 0;
+    return setlistOf(label).filter(function (x) { return !isPause(x.track); }).map(function (x) {
+      var rec = byTitle(tr, x.track);
+      var who = cr ? uniq(cr.rows.filter(function (c) { return norm(val(cr, c, 'Track')) === norm(x.track) && /writ|compos/i.test(val(cr, c, 'Role')); }).map(function (c) { return String(val(cr, c, 'Name')).trim(); }).filter(Boolean)) : [];
+      var isrc = rec ? String(val(tr, rec, 'ISRC') || '').split(/[\n,;]+/).map(function (v) { return v.trim(); }).filter(Boolean)[0] || '' : ''; // first ISRC = the main version
+      return { n: ++k, title: x.track, composer: who.join(', '), isrc: isrc, unrel: !rec || !/released/i.test(val(tr, rec, 'Status')) };
+    });
+  }
+  function slDigital(label) {
+    var g = T('Gigs'), gr = g && g.rows.filter(function (r) { return gigLabel(g, r) === label; })[0];
+    var rows = slDigitalRows(label); SLD = { label: label, rows: rows, head: gr ? [val(g, gr, 'Gig name') || '', [val(g, gr, 'Venue'), val(g, gr, 'City')].filter(Boolean).join(', '), shortDate(String(val(g, gr, 'Date')))].filter(Boolean).join(' · ') : label };
+    var miss = rows.filter(function (r) { return !r.composer || (!r.isrc && !r.unrel); }).length;
+    var d = document.createElement('div'); d.id = 'sldig';
+    d.innerHTML = '<div class="box"><div class="row"><div><div class="eyebrow">DIGITAL SETLIST</div><h2 style="margin:2px 0 0">' + esc(SLD.head) + '</h2></div><button class="iconbtn" onclick="$(\'sldig\').remove()" aria-label="Close">✕</button></div>' +
+      '<div class="tblwrap"><table class="songs sld"><thead><tr><th>#</th><th>Title</th><th>Composer</th><th>ISRC</th></tr></thead><tbody>' +
+      rows.map(function (r) { return '<tr><td class="num">' + r.n + '</td><td>' + esc(r.title) + '</td><td>' + (r.composer ? esc(r.composer) : '<span class="tag warn">missing</span>') + '</td><td class="num" style="white-space:nowrap">' + (r.isrc ? esc(r.isrc) : r.unrel ? '<span class="muted">unreleased</span>' : '<span class="tag warn">missing</span>') + '</td></tr>'; }).join('') +
+      '</tbody></table></div>' + (miss ? '<div class="small muted">' + miss + ' song' + (miss === 1 ? ' is' : 's are') + ' missing a composer or ISRC: add them in Music and they show up here.</div>' : '') +
+      '<div class="two"><button class="pill" onclick="sldCopy(false)">Copy as text</button><button class="pill go" style="background:var(--pink);color:#141217;border-color:var(--pink)" onclick="sldCopy(true)">Copy table</button></div>' +
+      '<div class="small muted">"Copy table" pastes as columns in Sheets, Excel or an email; "Copy as text" gives one line per song.</div></div>';
+    d.onclick = function (e) { if (e.target === d) d.remove(); };
+    document.body.appendChild(d);
+  }
+  function sldCopy(table) {
+    if (!SLD) return;
+    var t = table ? ['#\tTitle\tComposer\tISRC'].concat(SLD.rows.map(function (r) { return [r.n, r.title, r.composer, r.isrc].join('\t'); })).join('\n')
+      : SLD.head + '\n\n' + SLD.rows.map(function (r) { return r.n + '. ' + r.title + ' — ' + (r.composer || '?') + ' — ' + (r.isrc || (r.unrel ? 'unreleased' : 'no ISRC')); }).join('\n');
+    var ok = function () { toast('Setlist copied · ' + SLD.rows.length + ' songs'); };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(ok, function () { fallbackCopy(t) ? ok() : toast('Couldn\'t copy', 'bad'); });
+    else fallbackCopy(t) ? ok() : toast('Couldn\'t copy', 'bad');
+  }
   window.addEventListener('afterprint', function () { document.body.classList.remove('printing'); });
   function setlistHtml(g, r) {
     var st = T('Setlists');
@@ -2477,7 +2513,7 @@
       if (!/released/i.test(val(tr, rec, 'Status'))) bits.unshift('unreleased');
       return esc(bits.join(' · '));
     };
-    var head = '<div class="hhead"><h2>Setlist</h2>' + (ed ? '' : '<span class="row" style="gap:14px">' + (items.length ? '<a href="#" data-g="' + esc(label) + '" onclick="slPrint(this.dataset.g);return false">Print</a>' : '') + '<a href="#" onclick="slStart(' + r.row + ');return false">' + (items.length ? 'Edit' : 'Build setlist') + '</a></span>') + '</div>';
+    var head = '<div class="hhead"><h2>Setlist</h2>' + (ed ? '' : '<span class="row" style="gap:14px">' + (items.length ? '<a href="#" data-g="' + esc(label) + '" onclick="slDigital(this.dataset.g);return false">Digital</a><a href="#" data-g="' + esc(label) + '" onclick="slPrint(this.dataset.g);return false">Print</a>' : '') + '<a href="#" onclick="slStart(' + r.row + ');return false">' + (items.length ? 'Edit' : 'Build setlist') + '</a></span>') + '</div>';
     var sub = '<div class="small muted">' + slCount(items) + (len ? ' · ' + esc(len) + ' min set' : '') + '</div>';
     if (!ed) {
       if (!items.length) return '<div class="card stack" style="gap:8px">' + head + '<div class="s13 muted">No setlist yet.</div></div>';
