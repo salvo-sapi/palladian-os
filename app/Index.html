@@ -477,7 +477,10 @@
   .mprod{background:var(--card2);border:1px solid var(--line);border-radius:14px;padding:12px 14px;display:flex;flex-direction:column;gap:8px}
   .mstiles{grid-template-columns:repeat(2,minmax(0,1fr));overflow:visible}
   @media (min-width:900px){.mstiles{grid-template-columns:repeat(4,minmax(0,1fr))}}
-  .mtile .ssrc{color:var(--soft)}.mtile .ssrc span{overflow:hidden;text-overflow:ellipsis}.mtile .mimg{width:22px;height:22px;flex:0 0 22px;border-radius:6px}
+  .mtile{flex-direction:row!important;align-items:center;gap:12px!important}.mtile .msil{width:56px;height:56px;flex:0 0 56px}
+  .mtile .mtx{min-width:0;display:flex;flex-direction:column;gap:4px}.mtile .ssrc{color:var(--soft)}.mtile .ssrc span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .mtile .snum{display:flex;align-items:baseline;gap:8px;flex-wrap:nowrap;min-width:0}.mtile .msub{font-size:12px;color:var(--muted);font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+  @media (max-width:600px){.mstiles{grid-template-columns:1fr}.mtile{padding:10px 14px}.mtile .msil{width:46px;height:46px;flex-basis:46px}}
   .mtile .num.lowc{color:#FFB4A8}
   .mprod .mhead{display:flex;gap:10px;align-items:center}
   .mimg{width:46px;height:46px;flex:0 0 46px;border-radius:10px;object-fit:cover;background:var(--grey)}
@@ -988,6 +991,20 @@
   var MV = { f: 'All', lim: 40 };
   // Product photos come from the shop (palladianmusic-shop.com); the Merch tab's "Image" column holds each link.
   var VINYL_NAME = 'Ocra / Indaco LP', VINYL_IMG = 'https://palladianmusic-shop.com/cdn/shop/files/PLDN_Merch_Vinyl-1_fa86b189-eefd-4a1f-b2ff-715452acb255.png?v=1761901064&width=400';
+  // A simple silhouette per kind of product, filled with its colour (from the Merch tab's Color column).
+  function mSil(name, color) {
+    var n = String(name).toLowerCase(), c = String(color || '').toLowerCase();
+    var fill = /vinyl/.test(c) ? '#15161a' : /white/.test(c) ? '#E9E9EF' : /black/.test(c) ? '#2B2C31' : /blue/.test(c) ? '#3A62B8' : /red/.test(c) ? '#C0474A' : /green/.test(c) ? '#3E8E66' : '#8A8D96';
+    var st = /black/.test(c) || /vinyl/.test(c) ? '#5A5C64' : 'rgba(0,0,0,.25)';
+    var d;
+    if (/vinyl/.test(c) || /\blp\b|vinyl/.test(n)) return '<svg class="msil" viewBox="0 0 64 64"><circle cx="32" cy="32" r="29" fill="#141418" stroke="#4a4c54" stroke-width="1.5"/><circle cx="32" cy="32" r="22" fill="none" stroke="#2a2b31" stroke-width="1"/><circle cx="32" cy="32" r="16" fill="none" stroke="#2a2b31" stroke-width="1"/><circle cx="32" cy="32" r="10" fill="#F4A7C4"/><circle cx="32" cy="32" r="2" fill="#141418"/></svg>';
+    if (/long/.test(n)) d = 'M23 8 12 13 4 40l7 2 6-20v34h30V22l6 20 7-2-8-27-11-5c-1 4-5 6-9 6s-8-2-9-6z';
+    else if (/shirt|tee/.test(n)) d = 'M23 9 9 15l-5 12 9 4 4-7v31h30V24l4 7 9-4-5-12-14-6c-1 4-5 6-9 6s-8-2-9-6z';
+    else if (/cap|hat/.test(n)) d = 'M10 38c0-13 9-22 22-22s22 9 22 22H10zm-6 2h46c4 0 9 2 10 5H4c0-3 0-5 0-5z';
+    else if (/tote|bag/.test(n)) d = 'M14 22h36l-2 34H16zM24 22v-6a8 8 0 0 1 16 0v6h-3v-6a5 5 0 0 0-10 0v6z';
+    else d = 'M12 14h40v40H12z';
+    return '<svg class="msil" viewBox="0 0 64 64"><path d="' + d + '" fill="' + fill + '" stroke="' + st + '" stroke-width="1.2" stroke-linejoin="round"/></svg>';
+  }
   function mImg(u) { return u ? '<img class="mimg" src="' + esc(u) + '" alt="" loading="lazy" onerror="this.style.display=\'none\'">' : '<div class="mimg"></div>'; }
   function merchItems() {
     var m = T('Merch'); if (!m) return [];
@@ -1022,10 +1039,10 @@
     items.forEach(function (x) { var g = groups.filter(function (y) { return y.product === x.product; })[0]; if (!g) { g = { product: x.product, color: x.color, price: x.price, img: x.img, vars: [] }; groups.push(g); } if (!g.img && x.img) g.img = x.img; g.vars.push(x); });
     var units = 0, value = 0;
     // Stock tiles look like the Home stats: small photo + name, big number, sizes underneath.
-    var tile = function (img, name, n, sub, low) { return '<div class="stile mtile"><div class="ssrc">' + mImg(img) + '<span>' + esc(name) + '</span></div><div class="snum"><span class="num' + (low ? ' lowc' : '') + '">' + n + '</span></div><div class="slab">' + sub + '</div></div>'; };
+    var tile = function (name, color, n, sub, low) { return '<div class="stile mtile">' + mSil(name, color) + '<div class="mtx"><div class="ssrc"><span>' + esc(name) + '</span></div><div class="snum"><span class="num' + (low ? ' lowc' : '') + '">' + n + '</span><span class="msub">' + sub + '</span></div></div></div>'; };
     var stock = groups.map(function (g) {
       var tot = 0, parts = g.vars.map(function (v) { var n = merchStock(v.product, v.variant); tot += n; units += n; value += n * v.cost; return v.variant && v.variant !== 'One size' ? esc(v.variant) + ' ' + n : ''; }).filter(Boolean);
-      return tile(g.img, g.product, tot, parts.join(' · ') || eur(g.price), tot <= 2);
+      return tile(g.product, g.color, tot, parts.join(' · ') || eur(g.price), tot <= 2);
     }).join('');
     // vinyl
     var vr = vinylRows(), cnt = function (f) { return vr.filter(f).length; };
@@ -1051,7 +1068,7 @@
     var lost = D.rows.filter(function (r) { return /lost/i.test(r.vendor || '') || (r.cat === 'Merch' && /lost/i.test((r.sub || '') + ' ' + (r.desc || ''))); });
     lost = sorted(lost);
     var vFree = cnt(vinylFree), vLost = cnt(function (x) { return vinylStatus(x) === 'At Lost'; }), vStore = cnt(function (x) { return vinylStatus(x) === 'At the store'; });
-    stock = tile(VINYL_IMG, VINYL_NAME, vFree, vLost + ' at Lost · ' + vStore + ' at stores', vFree <= 5) + stock;
+    stock = tile(VINYL_NAME, 'vinyl', vFree, vLost + ' Lost · ' + vStore + ' stores', vFree <= 5) + stock;
     el.innerHTML = '<div class="row"><h1>Merch</h1><span class="row" style="gap:8px"><button class="pill" onclick="merchDialog(\'buy\')">+ Bought from Lost</button><button class="pill go" style="background:var(--pink);color:#141217;border-color:var(--pink)" onclick="merchDialog(\'sale\')">+ Sold at a gig</button></span></div>' +
       '<div class="card stack" style="gap:12px"><div class="row"><h2>Stock</h2><span class="small muted">' + units + ' merch items · ' + eur(value) + ' at Lost price</span></div><div class="stiles mstiles">' + stock + '</div>' +
         '<div class="small muted">Only what we bought from Lost and have with us. Fix numbers in the Sheet (Merch log, type Correction).</div></div>' +
