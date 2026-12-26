@@ -570,6 +570,8 @@ function merchSale(p) {
     const items = (p.items || []).filter(function (it) { return Math.round(num_(it.qty)) > 0; });
     const vq = Math.round(num_(p.vinyl && p.vinyl.qty)), vp = num_(p.vinyl && p.vinyl.price);
     let total = items.reduce(function (t, it) { return t + Math.round(num_(it.qty)) * num_(it.price); }, 0) + vq * vp;
+    // Editing an order: the old one is taken back first (stock, income, vinyl copies), then the new one is written.
+    if (p.replace) { merchUndo_(p.replace); if (!items.length && !vq) return { total: 0, vinyl: [] }; }
     if (!items.length && !vq) throw new Error('Add at least one item.');
     merchLogRows_(p.date, items, 'Sold at gig', p.gig);
     let nums = [];
@@ -600,8 +602,9 @@ function merchSale(p) {
 // Undo the merch saved for a gig: removes its "Sold at gig" lines (stock comes back), the Finances income
 // "Merch · …" linked to the gig, and frees the vinyl copies that income lists (#129, …). Copies imported from
 // the old tracking sheet have no such income, so they are never touched.
-function merchUndo(gig) {
-  return withLock_(function () {
+function merchUndo(gig) { return withLock_(function () { return merchUndo_(gig); }); }
+function merchUndo_(gig) {
+  {
     if (!gig) throw new Error('No gig.');
     const out = { lines: 0, entries: 0, vinyl: 0 }, nums = {};
     const money = sheet_('Money'), mm = headers_(money), ml = money.getLastRow();
@@ -632,7 +635,7 @@ function merchUndo(gig) {
     }
     SpreadsheetApp.flush();
     return out;
-  });
+  }
 }
 
 // Merch bought from Lost: stock goes up, and one Finances expense for the total.
