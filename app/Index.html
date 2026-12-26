@@ -367,7 +367,9 @@
   .tl:hover{background:var(--card2)}
   .tl .n{width:22px;color:var(--muted);text-align:right;font-variant-numeric:tabular-nums;flex-shrink:0}
   .tl .isrc{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
-  .tag.warn{background:#3A2321;color:#FFB4A8}
+  .tag.warn{background:#3D2A14;color:#FFB060}
+  .list .item.ipend,.list .item.ichk{padding-left:10px;padding-right:10px;border-radius:10px;border-bottom-color:transparent;margin-bottom:2px}
+  .list .item.ipend{background:rgba(255,150,50,.14)} .list .item.ichk{background:rgba(242,210,122,.13)}
   .tag.chk{background:#2E2A1A;color:#F2D27A}
   .tag.bad{background:#4A1F24;color:#FF8A8A;font-weight:700}
   .song{width:32px;height:32px;border-radius:16px;background:var(--pinkT);color:var(--pink);display:flex;align-items:center;justify-content:center;flex-shrink:0;font-size:15px}
@@ -453,6 +455,7 @@
     .list .item .title{transition:color .15s} .list .item:hover .title{color:var(--pink)}
     .list .item.mhead:hover{padding-left:0;background:none}
     .list .item.hout:hover{background:linear-gradient(90deg,var(--blueT),transparent 75%)} .list .item.hout:hover .title{color:var(--blue)}
+    .list .item.ipend:hover{background:rgba(255,150,50,.24);padding-left:16px} .list .item.ichk:hover{background:rgba(242,210,122,.22);padding-left:16px}
     .list .item.hset:hover{background:linear-gradient(90deg,var(--grey),transparent 75%)} .list .item.hset:hover .title{color:var(--text)}
     table.songs tbody tr{transition:background .15s} table.songs tbody tr:hover{background:linear-gradient(90deg,var(--pinkT),var(--card2) 60%)}
     .pill,.chip,.iconbtn,.seg button,.mseg button,.save,.plus,.draftbar button,.dplay{transition:transform .15s cubic-bezier(.2,.8,.3,1),filter .15s,border-color .15s,color .15s,background .15s}
@@ -1577,7 +1580,7 @@
     var who = r.gabri && r.salvo ? 'Gabri ' + eur(r.gabri) + ' · Salvo ' + eur(r.salvo) : (r.gabri ? 'Gabri' : 'Salvo');
     var pt = pendTag(r);
     var parts = [desktop ? '' : r.vendor, desktop ? '' : r.cat + (r.sub ? ' · ' + r.sub : ''), r.related.replace(/^(Gig|Track|Release|Project): /, ''), who].filter(Boolean);
-    return '<div class="item ' + (inc ? 'hin' : 'hout') + (MS && MS.row === r.row && desktop ? ' sel' : '') + '" data-br="Money:' + r.row + '" onclick="openEntry(' + r.row + ')">' + dcol + '<div class="dot" style="background:' + (inc ? 'var(--pinkT)' : 'var(--blueT)') + ';color:' + (inc ? 'var(--pink)' : 'var(--blue)') + '">' + (inc ? '↓' : '↑') + '</div>' +
+    return '<div class="item ' + (inc ? 'hin' : 'hout') + (isChk(r) ? ' ichk' : isPend(r) ? ' ipend' : '') + (MS && MS.row === r.row && desktop ? ' sel' : '') + '" data-br="Money:' + r.row + '" onclick="openEntry(' + r.row + ')">' + dcol + '<div class="dot" style="background:' + (inc ? 'var(--pinkT)' : 'var(--blueT)') + ';color:' + (inc ? 'var(--pink)' : 'var(--blue)') + '">' + (inc ? '↓' : '↑') + '</div>' +
       '<div class="grow"><div class="title">' + esc(r.desc || r.cat) + (pt ? ' ' + pt : '') + '</div><div class="small muted">' + esc(parts.join(' · ')) + '</div></div>' +
       (desktop ? '<div class="mcol mcat">' + esc([r.cat, r.sub].filter(Boolean).join(' · ') || '—') + '</div>' : '') +
       (desktop ? '<div class="mcol mven" onclick="var t=event.target.closest(\'[data-go]\');if(t){event.stopPropagation();peek(t.dataset.go,t.dataset.k)}">' + (r.vendor ? nameLink(r.vendor, 'company') : '—') + '</div>' : '') +
