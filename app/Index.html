@@ -518,7 +518,9 @@
         <div class="mtop"><div class="stack" style="gap:14px"><div class="card stack" id="m-year" style="gap:12px"></div><div class="card stack" id="m-years" style="gap:12px"></div></div>
         <div id="m-areas"></div></div>
         <div class="row"><h2 id="m-lhead">All movements</h2><span class="row" style="gap:12px"><button class="pill ghost bsel-btn" onclick="bulkStart('Money')">Select</button><span class="s13 muted" id="m-count"></span></span></div>
+        <label class="search"><span>⌕</span><input type="search" id="m-q" placeholder="Search vendor, description, notes" autocomplete="off" oninput="MLIM=50;renderMoney()"></label>
         <div class="stack mfilt" id="m-filt" style="gap:8px"></div>
+        <div id="m-qsum"></div>
 
         <div class="list" id="m-list"></div>
       </div>
@@ -2292,6 +2294,16 @@
       return '<button class="chip' + (x === cur ? ' on' : '') + '" data-v="' + esc(x) + '" onclick="' + fn + '(this.dataset.v)">' + esc(x === 'All' ? (fn === 'setMFY' ? 'All years' : 'All categories') : x) + '</button>'; }).join('') + '</div>'; };
     $('m-filt').innerHTML = yrs.length > 1 || cats.length > 1 ? chipRow(yrs, MFY, 'setMFY') + chipRow(cats, MFC, 'setMFC') : '';
     rows = inYear.filter(function (r) { return MFC === 'All' || (r.type === 'Settle-up' ? 'Settle-up' : (r.cat || 'Uncategorised')) === MFC; });
+    // Search: every word must appear in vendor, description, category, notes or what it's related to.
+    var fold = function (x) { return norm(x).normalize('NFD').replace(/[\u0300-\u036f]/g, ''); }, mq = fold($('m-q').value || '');
+    if (mq) {
+      var words = mq.split(/\s+/);
+      rows = rows.filter(function (r) { var h = fold([r.vendor, r.desc, r.cat, r.sub, r.notes, r.related, r.date].join(' ')); return words.every(function (w) { return h.indexOf(w) > -1; }); });
+      var cnt = rows.filter(function (r) { return !isPend(r); });
+      var qi = cnt.filter(function (r) { return r.type === 'Income'; }).reduce(function (t, r) { return t + total(r); }, 0);
+      var qo = cnt.filter(function (r) { return r.type === 'Expense'; }).reduce(function (t, r) { return t + Math.abs(total(r)); }, 0);
+      $('m-qsum').innerHTML = rows.length ? '<div class="two" style="margin:0 0 8px"><div class="kpi" style="display:flex;flex-direction:column;gap:4px"><span class="small muted">In</span><span class="num in" style="font-size:18px">' + eur(qi) + '</span></div><div class="kpi" style="display:flex;flex-direction:column;gap:4px"><span class="small muted">Out</span><span class="num out" style="font-size:18px">' + eur(qo) + '</span></div></div>' : '';
+    } else $('m-qsum').innerHTML = '';
     rows = sorted(rows);
     $('m-lhead').textContent = filter === 'Income' ? 'All income' : filter === 'Expense' ? 'All expenses' : 'All movements';
     $('m-count').textContent = rows.length + ' entr' + (rows.length === 1 ? 'y' : 'ies');
