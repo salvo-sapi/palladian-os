@@ -110,6 +110,7 @@
   #gmap .leaflet-popup-content-wrapper,#gmap .leaflet-popup-tip{background:#1E2026;color:#ECEDEF;border:1px solid #2A2E36;box-shadow:0 10px 30px rgba(0,0,0,.5)}
   #gmap .leaflet-popup-close-button{color:#9AA0AA}
   #gmap .gclu div{width:100%;height:100%;border-radius:50%;background:rgba(244,167,196,.45);border:1.5px solid #F4A7C4;color:#fff;font-weight:600;font-size:12px;display:flex;align-items:center;justify-content:center}
+  #gmap{position:relative;z-index:0;isolation:isolate} /* keeps the map's layers under pop-ups and menus */
   #gmap.leaflet-container{font:inherit;background:#0b0c0f}
   #gmap .leaflet-bar a{background:#1E2026;color:#ECEDEF;border-color:#2A2E36}
   .leaflet-control-attribution{background:rgba(14,15,18,.7)!important;color:#9AA0AA!important}
