@@ -681,7 +681,7 @@
   <button onclick="addGo('income')"><span class="i">€</span>Income</button>
   <button onclick="addGo('expense')"><span class="i">−</span>Expense</button>
   <button onclick="addGo('gig')"><span class="i">▦</span>Gig</button>
-  <button onclick="addGo('merch')"><span class="i">▤</span>Merch sold at a gig</button>
+  <button onclick="addGo('merch')"><span class="i">▤</span>Merch sale</button>
   <button onclick="addGo('project')"><span class="i">◆</span>Project</button>
   <button onclick="addGo('release')"><span class="i">◎</span>Release</button>
   <button onclick="addGo('demo')"><span class="i">♪</span>Song / demo</button>
@@ -1059,12 +1059,13 @@
     vr.filter(function (x) { return x.gig && x.ch === 'Direct sale'; }).forEach(function (x) { var k = per[x.gig] = per[x.gig] || { items: 0, vinyl: 0, eur: 0 }; k.vinyl++; k.eur += x.paid; });
     var gigList = Object.keys(per).sort().reverse().map(function (lab) { var k = per[lab], gr = g && g.rows.filter(function (r) { return gigLabel(g, r) === lab; })[0];
       return '<div class="item"' + (gr ? ' onclick="openGig(' + gr.row + ')"' : '') + '><div class="grow"><div class="title">' + esc(gr ? val(g, gr, 'Gig name') : lab) + '</div><div class="small muted">' + esc(shortDate(lab.slice(0, 10))) + ' · ' + [k.items ? k.items + ' item' + (k.items === 1 ? '' : 's') : '', k.vinyl ? k.vinyl + ' vinyl' : ''].filter(Boolean).join(' · ') + '</div></div><div class="amt in">' + eur(k.eur) + '</div></div>'; }).join('');
+    var other = sorted(D.rows.filter(function (r) { return isMerchOrder(r) && /^Sale /.test(orderKey(r)); }));
     // Lost
     var lost = D.rows.filter(function (r) { return /lost/i.test(r.vendor || '') || (r.cat === 'Merch' && /lost/i.test((r.sub || '') + ' ' + (r.desc || ''))); });
     lost = sorted(lost);
     var vFree = cnt(vinylFree), vLost = cnt(function (x) { return vinylStatus(x) === 'At Lost'; }), vStore = cnt(function (x) { return vinylStatus(x) === 'At the store'; });
     stock = tile(VINYL_NAME, 'vinyl', vFree, '<b>' + vLost + '</b> Lost · <b>' + vStore + '</b> stores', vFree <= 5, VINYL_IMG) + stock;
-    el.innerHTML = '<div class="row"><h1>Merch</h1><span class="row" style="gap:8px"><button class="pill" onclick="merchDialog(\'buy\')">+ Bought from Lost</button><button class="pill go" style="background:var(--pink);color:#141217;border-color:var(--pink)" onclick="merchDialog(\'sale\')">+ Sold at a gig</button></span></div>' +
+    el.innerHTML = '<div class="row"><h1>Merch</h1><span class="row" style="gap:8px"><button class="pill" onclick="merchDialog(\'buy\')">+ Bought from Lost</button><button class="pill go" style="background:var(--pink);color:#141217;border-color:var(--pink)" onclick="merchDialog(\'sale\')">+ Merch sale</button></span></div>' +
       '<div class="card stack" style="gap:12px"><div class="row"><h2>Stock</h2><span class="small muted">' + units + ' merch items · ' + eur(value) + ' at Lost price</span></div><div class="stiles mstiles">' + stock + '</div>' +
         '<div class="small muted">Only what we bought from Lost and have with us. Fix numbers in the Sheet (Merch log, type Correction).</div></div>' +
       '<div class="card stack" style="gap:12px"><div class="row"><h2>Vinyl</h2><span class="s13 muted">' + vr.length + ' pressed</span></div>' +
@@ -1073,7 +1074,9 @@
             .map(function (k) { return '<div class="mprod" style="gap:2px"><span class="small muted">' + k[0] + '</span><span class="num" style="font-size:20px">' + k[1] + '</span></div>'; }).join('') + '</div>' +
         (storeList ? '<details><summary class="s13" style="cursor:pointer">Record stores · ' + Object.keys(stores).length + '</summary><div class="stack" style="gap:0;margin-top:8px">' + storeList + '</div></details>' : '') +
         '<button class="pill" onclick="MV.lim=40;show(\'vinyl\')">Vinyl Tracking · all ' + vr.length + ' copies →</button></div>' +
-      '<div class="card stack" style="gap:8px"><h2>Sold at gigs</h2>' + (gigList ? '<div class="list">' + gigList + '</div>' : '<div class="s13 muted">Nothing yet. Use "+ Sold at a gig".</div>') + '</div>' +
+      '<div class="card stack" style="gap:8px"><h2>Sold at gigs</h2>' + (gigList ? '<div class="list">' + gigList + '</div>' : '<div class="s13 muted">Nothing yet. Use "+ Merch sale".</div>') + '</div>' +
+      (other.length ? '<div class="card stack" style="gap:8px"><h2>Other sales</h2><div class="list">' + other.map(function (e) {
+        return '<div class="item" data-k="' + esc(orderKey(e)) + '" onclick="merchDialog(\'sale\',this.dataset.k)"><div class="grow"><div class="title">' + esc(e.desc.replace(/^Merch · /, '')) + '</div><div class="small muted">' + esc(shortDate(e.date) + ' · ' + String(e.notes || '').replace(/ · Sale .*$/, '')) + '</div></div><div class="amt in">' + eur(total(e)) + '</div></div>'; }).join('') + '</div></div>' : '') +
       '<div class="card stack" style="gap:8px"><h2>Lost</h2><div class="small muted">Quarterly payout (sales − production − 20%) and their charges: add them in Finances with vendor Lost Serigraphy.</div>' + (lost.length ? '<div class="list">' + lost.map(itemHtml).join('') + '</div>' : '') + '</div>';
     animIn(el);
   }
@@ -1106,14 +1109,17 @@
       (list.length ? '<div class="s13">' + list.join(' · ') + '</div><div class="kv"><span>Total</span><span class="amt in">' + eur(tot) + '</span></div>' : '<div class="s13 muted">Nothing sold here yet.</div>') + '</div>';
   }
   // A gig's merch order = its "Sold at gig" lines + the Finances income "Merch · …" (which lists the vinyl copies).
-  function isMerchOrder(r) { return r && r.type === 'Income' && r.cat === 'Merch' && /^Gig: /.test(r.related || '') && /^Merch · /.test(r.desc || ''); }
+  // An order's key is the gig label, or "Sale <date> <code>" for a sale outside a gig (kept in the income's notes).
+  function saleKey(r) { var m = String(r && r.notes || '').match(/Sale \d{4}-\d\d-\d\d \w+/); return m ? m[0] : ''; }
+  function orderKey(r) { return /^Gig: /.test(r.related || '') ? r.related.replace(/^Gig: /, '') : saleKey(r); }
+  function isMerchOrder(r) { return r && r.type === 'Income' && r.cat === 'Merch' && /^Merch · /.test(r.desc || '') && !!orderKey(r); }
   function merchOrder(gig) {
-    var e = D.rows.filter(function (r) { return isMerchOrder(r) && r.related === 'Gig: ' + gig; })[0];
-    var lines = merchLog().filter(function (x) { return x.gig === gig && x.type === 'Sold at gig'; });
+    var e = D.rows.filter(function (r) { return isMerchOrder(r) && orderKey(r) === gig; })[0];
+    var lines = merchLog().filter(function (x) { return x.gig === gig && /^Sold/.test(x.type); });
     var nums = e ? (String(e.notes || '').match(/#(\d+)/g) || []).map(function (x) { return Number(x.slice(1)); }) : [];
     var vin = vinylRows().filter(function (x) { return nums.indexOf(x.n) > -1 && x.gig === gig; });
     if (!e && !lines.length) return null;
-    return { entry: e, lines: lines, vinyl: vin, who: !e ? 'Split' : e.gabri && e.salvo ? 'Split' : e.gabri ? 'Gabri' : 'Salvo', date: e ? e.date : (lines[0] && lines[0].date) || '' };
+    return { entry: e, lines: lines, vinyl: vin, buyer: vin[0] ? vin[0].buyer : (e && (e.desc.split(' · ')[2] || '')) || '', who: !e ? 'Split' : e.gabri && e.salvo ? 'Split' : e.gabri ? 'Gabri' : 'Salvo', date: e ? e.date : (lines[0] && lines[0].date) || '' };
   }
   function merchUndoAsk(gig, a) {
     if (!confirm('Undo the merch saved for this gig?\n\nThe items go back into stock, the "Merch · …" income is removed from Finances, and the vinyl copies it used become free again.')) return;
@@ -1125,7 +1131,7 @@
   function merchDialog(mode, gig) {
     var g = T('Gigs'), today0 = today();
     var gigs = g ? g.rows.slice().sort(function (a, b) { return String(val(g, b, 'Date')) < String(val(g, a, 'Date')) ? -1 : 1; }) : [];
-    if (mode === 'sale' && !gig) { var past = gigs.filter(function (r) { return String(val(g, r, 'Date')) <= today0 && !/cancel/i.test(val(g, r, 'Status')); })[0]; gig = past ? gigLabel(g, past) : ''; }
+    if (mode === 'sale' && gig === undefined) { var past = gigs.filter(function (r) { return String(val(g, r, 'Date')) <= today0 && !/cancel/i.test(val(g, r, 'Status')); })[0]; gig = past ? gigLabel(g, past) : ''; }
     var ord = mode === 'sale' && gig ? merchOrder(gig) : null;
     MD = { mode: mode, edit: ord ? gig : '', lines: merchItems().filter(function (x) { return x.forSale; }).map(function (x) {
       var mine = ord ? ord.lines.filter(function (l) { return l.product === x.product && l.variant === x.variant; }) : [], q = mine.reduce(function (t, l) { return t - l.qty; }, 0);
@@ -1134,8 +1140,9 @@
       vq: ord ? ord.vinyl.length : 0, vp: ord && ord.vinyl.length ? ord.vinyl[0].paid : 40, who: ord ? ord.who : 'Split' };
     var free = vinylRows().filter(vinylFree).length + MD.vq;
     var d = $('mdlg'); if (d) d.remove(); d = document.createElement('div'); d.id = 'mdlg';
-    d.innerHTML = '<div class="box"><div class="row"><h2 style="margin:0">' + (mode === 'buy' ? 'Bought from Lost' : MD.edit ? 'Edit merch order' : 'Merch sold at a gig') + '</h2><button class="iconbtn" onclick="$(\'mdlg\').remove()" aria-label="Close">✕</button></div>' +
-      (mode === 'sale' ? '<label class="f"><span>Gig</span><select class="inp" id="md-gig">' + gigs.map(function (r) { var l = gigLabel(g, r); return '<option value="' + esc(l) + '"' + (l === gig ? ' selected' : '') + '>' + esc(shortDate(String(val(g, r, 'Date'))) + ' · ' + (val(g, r, 'Gig name') || val(g, r, 'Venue'))) + '</option>'; }).join('') + '</select></label>' : '') +
+    d.innerHTML = '<div class="box"><div class="row"><h2 style="margin:0">' + (mode === 'buy' ? 'Bought from Lost' : MD.edit ? 'Edit merch order' : 'Merch sale') + '</h2><button class="iconbtn" onclick="$(\'mdlg\').remove()" aria-label="Close">✕</button></div>' +
+      (mode === 'sale' ? '<label class="f"><span>Where</span><select class="inp" id="md-gig"><option value=""' + (!gig || /^Sale /.test(gig) ? ' selected' : '') + '>Not at a gig (direct sale)</option>' + gigs.map(function (r) { var l = gigLabel(g, r); return '<option value="' + esc(l) + '"' + (l === gig ? ' selected' : '') + '>' + esc(shortDate(String(val(g, r, 'Date'))) + ' · ' + (val(g, r, 'Gig name') || val(g, r, 'Venue'))) + '</option>'; }).join('') + '</select></label>' +
+        '<label class="f" id="md-buywrap"><span>Buyer (optional)</span><input class="inp" id="md-buyer" autocomplete="off" value="' + esc(ord && ord.buyer || '') + '"></label>' : '') +
       '<label class="f"><span>Date</span><input class="inp" type="date" id="md-date"></label>' +
       '<div class="stack" style="gap:0"><div class="small muted" style="display:grid;grid-template-columns:1fr auto 84px;gap:8px"><span>' + (mode === 'buy' ? 'Item' : 'Item · in stock') + '</span><span>Qty</span><span style="text-align:right">' + (mode === 'buy' ? 'Lost price' : 'Price each') + '</span></div>' +
       MD.lines.map(function (x, i) { return '<div class="mline" id="ml' + i + '"><div class="nm">' + mImg(x.img) + '<div>' + esc(x.product) + (x.variant && x.variant !== 'One size' ? ' · ' + esc(x.variant) : '') + (mode === 'sale' ? '<small>' + x.stock + ' in stock</small>' : '') + '</div></div>' +
@@ -1151,7 +1158,8 @@
     d.onclick = function (e) { if (e.target === d) d.remove(); };
     var setDate = function () { var gs = $('md-gig'); $('md-date').value = gs && gs.value ? gs.value.slice(0, 10) : today0; };
     setDate(); if (ord && ord.date) $('md-date').value = ord.date;
-    if ($('md-gig')) $('md-gig').onchange = function () { var o = merchOrder(this.value); if (o) { merchDialog('sale', this.value); return; } if (MD.edit) { merchDialog('sale', this.value); return; } setDate(); };
+    var buyVis = function () { var w = $('md-buywrap'); if (w) w.classList.toggle('hidden', !!$('md-gig').value); };
+    if ($('md-gig')) { buyVis(); $('md-gig').onchange = function () { var v = this.value; if (!MD.edit && v && merchOrder(v)) { merchDialog('sale', v); return; } setDate(); buyVis(); }; }
     MD.lines.forEach(function (x, i) { if (x.qty > 0) $('ml' + i).classList.add('on'); }); if (MD.vq && $('mlv')) $('mlv').classList.add('on'); mdTotal();
     d.querySelectorAll('#md-who button').forEach(function (b) { b.onclick = function () { MD.who = b.dataset.w; d.querySelectorAll('#md-who button').forEach(function (x) { x.classList.toggle('on', x === b); }); }; });
   }
@@ -1169,10 +1177,10 @@
     var items = MD.lines.map(function (x, i) { return { product: x.product, variant: x.variant, qty: x.qty, price: parseAmt($('mp' + i).value) || 0 }; }).filter(function (x) { return x.qty > 0; });
     var gsel = $('md-gig'), g = T('Gigs'), gr = gsel && g ? g.rows.filter(function (r) { return gigLabel(g, r) === gsel.value; })[0] : null;
     var p = { date: $('md-date').value, items: items, who: MD.who };
-    if (MD.mode === 'sale') { p.gig = gsel.value; if (MD.edit) p.replace = MD.edit; p.gigName = gr ? (val(g, gr, 'Gig name') || val(g, gr, 'Venue')) : ''; p.vinyl = { qty: MD.vq, price: parseAmt($('mpv').value) || 0 }; }
+    if (MD.mode === 'sale') { p.gig = gsel.value; p.buyer = p.gig ? '' : $('md-buyer').value.trim(); if (MD.edit) p.replace = MD.edit; p.gigName = gr ? (val(g, gr, 'Gig name') || val(g, gr, 'Venue')) : ''; p.vinyl = { qty: MD.vq, price: parseAmt($('mpv').value) || 0 }; }
     else p.total = mdTotal();
     if (!items.length && !(p.vinyl && p.vinyl.qty)) { if (MD.edit) return mdDelete(); $('md-err').textContent = 'Add at least one item.'; return; }
-    serverCall(MD.mode === 'sale' ? 'merchSale' : 'merchBuy', [p], $('md-save'), $('md-err'), MD.mode === 'sale' ? 'Merch sale saved · ' + eur(mdTotal()) : 'Saved · stock updated', view, function () { var d = $('mdlg'); if (d) d.remove(); });
+    serverCall(MD.mode === 'sale' ? 'merchSale' : 'merchBuy', [p], $('md-save'), $('md-err'), MD.mode === 'sale' ? (MD.edit ? 'Order updated · ' : 'Merch sale saved · ') + eur(mdTotal()) : 'Saved · stock updated', view, function () { var d = $('mdlg'); if (d) d.remove(); });
   }
 
   /* ---------- bulk edit ---------- */
@@ -3924,7 +3932,7 @@
     var r = D.rows.filter(function (x) { return x.row === row; })[0];
     if (!r) return;
     // A merch order is edited item by item, so stock and vinyl stay right.
-    if (isMerchOrder(r)) return merchDialog('sale', r.related.replace(/^Gig: /, ''));
+    if (isMerchOrder(r)) return merchDialog('sale', orderKey(r));
     N = { kind: ['Income', 'Expense', 'Settle-up'].indexOf(r.type) > -1 ? r.type : 'Expense', cat: r.cat, sub: r.sub, row: r.row,
           orig: { date: r.date, desc: r.desc, gabri: r.gabri, salvo: r.salvo }, status: r.status || 'Complete' };
     $('n-due').value = r.due || ''; $('n-nobal').checked = !!r.nobal;
@@ -4006,7 +4014,7 @@
     if (!N.row || !confirm('Delete this entry from the Sheet?')) return;
     var key = entryKey();
     var mr = N.row && D.rows.filter(function (x) { return x.row === N.row; })[0];
-    if (isMerchOrder(mr)) return serverCall('merchUndo', [mr.related.replace(/^Gig: /, '')], document.getElementById('n-del'), document.getElementById('n-err'), 'Merch order deleted', 'money', function () { store.del(key); resetForm(); MS = null; });
+    if (isMerchOrder(mr)) return serverCall('merchUndo', [orderKey(mr)], document.getElementById('n-del'), document.getElementById('n-err'), 'Merch order deleted', 'money', function () { store.del(key); resetForm(); MS = null; });
     serverCall('deleteEntry', [N.row, N.orig], document.getElementById('n-del'), document.getElementById('n-err'), 'Entry deleted', 'money', function () { store.del(key); resetForm(); MS = null; });
   }
 

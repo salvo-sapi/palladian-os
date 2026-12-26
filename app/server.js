@@ -566,21 +566,24 @@ function merchLogRows_(date, items, type, gig) {
 // and one Finances income line "Merch · <gig>" holds the total.
 function merchSale(p) {
   return withLock_(function () {
-    if (!p || !p.gig) throw new Error('Choose the gig.');
+    if (!p) throw new Error('Nothing to save.');
+    // Each order has a key: the gig's label, or for a sale outside a gig "Sale <date> <code>".
+    // It is written in the Merch log "Gig" column, on the vinyl copies and in the income's notes.
+    const key = p.gig ? p.gig : (p.replace && /^Sale /.test(p.replace) ? p.replace : 'Sale ' + String(p.date || '') + ' ' + Math.random().toString(36).slice(2, 6));
     const items = (p.items || []).filter(function (it) { return Math.round(num_(it.qty)) > 0; });
     const vq = Math.round(num_(p.vinyl && p.vinyl.qty)), vp = num_(p.vinyl && p.vinyl.price);
     let total = items.reduce(function (t, it) { return t + Math.round(num_(it.qty)) * num_(it.price); }, 0) + vq * vp;
     // Editing an order: the old one is taken back first (stock, income, vinyl copies), then the new one is written.
     if (p.replace) { merchUndo_(p.replace); if (!items.length && !vq) return { total: 0, vinyl: [] }; }
     if (!items.length && !vq) throw new Error('Add at least one item.');
-    merchLogRows_(p.date, items, 'Sold at gig', p.gig);
+    merchLogRows_(p.date, items, p.gig ? 'Sold at gig' : 'Sold', key);
     let nums = [];
     if (vq) {
       const vs = sheet_('Vinyl'), vh = headers_(vs), n = vs.getLastRow() - 1;
       const data = vs.getRange(2, 1, n, vs.getLastColumn()).getValues();
       for (let i = 0; i < data.length && nums.length < vq; i++) {
         if (String(data[i][vh.Channel]).trim() || String(data[i][vh.Buyer] || '').trim()) continue;
-        const r = i + 2, set = { 'Channel': 'Direct sale', 'Price': vp, 'Paid (€)': vp, 'Sold': 'Yes', 'Date': toDate_(p.date), 'Gig': p.gig };
+        const r = i + 2, set = { 'Channel': 'Direct sale', 'Price': vp, 'Paid (€)': vp, 'Sold': 'Yes', 'Date': toDate_(p.date), 'Gig': key, 'Buyer': p.buyer || '' };
         Object.keys(set).forEach(function (k) { if (vh[k] !== undefined) vs.getRange(r, vh[k] + 1).setValue(set[k]); });
         nums.push(data[i][vh['#']]);
       }
@@ -593,10 +596,11 @@ function merchSale(p) {
       const what = items.map(function (it) { return Math.round(num_(it.qty)) + '× ' + it.product + (it.variant && it.variant !== 'One size' ? ' ' + it.variant : ''); })
         .concat(vq ? [vq + '× Vinyl (#' + nums.join(', #') + ')'] : []).join(' · ');
       writeRow_(money, mm, row, { type: 'Income', cat: 'Merch', sub: '', gabri: sp.g, salvo: sp.s, date: p.date,
-        desc: 'Merch · ' + String(p.gigName || p.gig).trim(), related: 'Gig: ' + p.gig, notes: what, status: 'Complete' });
+        desc: 'Merch · ' + (p.gig ? String(p.gigName || p.gig).trim() : 'Direct sale' + (p.buyer ? ' · ' + p.buyer : '')), related: p.gig ? 'Gig: ' + p.gig : '',
+        notes: what + (p.gig ? '' : ' · ' + key), status: 'Complete' });
     }
     SpreadsheetApp.flush();
-    return { total: total, vinyl: nums };
+    return { total: total, vinyl: nums, key: key };
   });
 }
 // Undo the merch saved for a gig: removes its "Sold at gig" lines (stock comes back), the Finances income
@@ -611,7 +615,8 @@ function merchUndo_(gig) {
     if (ml > 1) {
       const mv = money.getRange(2, 1, ml - 1, money.getLastColumn()).getValues(), del = [];
       mv.forEach(function (r, i) {
-        if (String(r[mm.Type]).trim() === 'Income' && String(r[mm.Category]).trim() === 'Merch' && String(r[mm['Related to']]).trim() === 'Gig: ' + gig && /^Merch · /.test(String(r[mm.Description]))) {
+        const mine = /^Sale /.test(gig) ? String(r[mm.Notes] || '').indexOf(gig) > -1 : String(r[mm['Related to']]).trim() === 'Gig: ' + gig;
+        if (String(r[mm.Type]).trim() === 'Income' && String(r[mm.Category]).trim() === 'Merch' && mine && /^Merch · /.test(String(r[mm.Description]))) {
           (String(r[mm.Notes] || '').match(/#(\d+)/g) || []).forEach(function (x) { nums[x.slice(1)] = 1; });
           del.push(i + 2);
         }
@@ -621,7 +626,7 @@ function merchUndo_(gig) {
     const lg = sheet_('Merch log'), lh = headers_(lg), ll = lg.getLastRow();
     if (ll > 1) {
       const lv = lg.getRange(2, 1, ll - 1, lg.getLastColumn()).getValues(), del = [];
-      lv.forEach(function (r, i) { if (String(r[lh.Type]).trim() === 'Sold at gig' && String(r[lh.Gig]).trim() === gig) del.push(i + 2); });
+      lv.forEach(function (r, i) { if (/^Sold/.test(String(r[lh.Type]).trim()) && String(r[lh.Gig]).trim() === gig) del.push(i + 2); });
       del.sort(function (a, b) { return b - a; }).forEach(function (r) { lg.deleteRow(r); out.lines++; });
     }
     const keys = Object.keys(nums);
@@ -629,7 +634,7 @@ function merchUndo_(gig) {
       const vs = sheet_('Vinyl'), vh = headers_(vs), vl = vs.getLastRow(), vv = vs.getRange(2, 1, vl - 1, vs.getLastColumn()).getValues();
       vv.forEach(function (r, i) {
         if (!nums[String(r[vh['#']])] || String(r[vh.Gig]).trim() !== gig) return;
-        ['Channel', 'Price', 'Paid (€)', 'Sold', 'Date', 'Gig'].forEach(function (k) { if (vh[k] !== undefined) vs.getRange(i + 2, vh[k] + 1).setValue(''); });
+        ['Channel', 'Price', 'Paid (€)', 'Sold', 'Date', 'Gig'].concat(/^Sale /.test(gig) ? ['Buyer'] : []).forEach(function (k) { if (vh[k] !== undefined) vs.getRange(i + 2, vh[k] + 1).setValue(''); });
         out.vinyl++;
       });
     }
