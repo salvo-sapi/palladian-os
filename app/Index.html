@@ -1059,7 +1059,7 @@
     if (vinylFree(x)) return 'Free';
     if (x.ch === 'Gift') return 'Gift';
     if (x.sold === 'Yes' || x.ch === 'Direct sale') return 'Sold';
-    if (x.ch === 'Shopify') return 'At Lost';
+    if (x.ch === 'Shopify' || x.ch === 'Spotify for Artists') return 'At Lost'; // Spotify merch is fulfilled from the same Lost shop
     if (x.ch === 'Record store') return 'At the store';
     return x.ch || '—';
   }
@@ -1117,7 +1117,7 @@
   function renderVinyl() {
     var el = $('v-vinyl'), vr = vinylRows();
     // "All" = every copy that has gone somewhere; the free ones have their own chip so the list stays short.
-    var F = ['All', 'Direct sale', 'Shopify', 'Record store', 'Gift', 'Free'];
+    var F = ['All', 'Direct sale', 'Shopify', 'Spotify for Artists', 'Record store', 'Gift', 'Free'];
     var shown = vr.filter(function (x) { return MV.f === 'All' ? !vinylFree(x) : MV.f === 'Free' ? vinylFree(x) : x.ch === MV.f; });
     var vlist = shown.slice(0, MV.lim).map(function (x) {
       var sub = [x.ch ? vinylStatus(x) : '', x.city, x.date ? shortDate(x.date) : '', x.gig ? 'at ' + x.gig.replace(/^\d{4}-\d\d-\d\d /, '') : ''].filter(Boolean).join(' · ');
