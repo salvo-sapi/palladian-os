@@ -501,6 +501,7 @@
   .mstiles{grid-template-columns:repeat(2,minmax(0,1fr));overflow:visible}
   @media (min-width:900px){.mstiles{grid-template-columns:repeat(3,minmax(0,1fr))}}
   .mtile .mph{object-fit:contain}
+  .mstock.mvin{grid-template-columns:repeat(2,minmax(0,1fr))} @media (min-width:900px){.mstock.mvin{grid-template-columns:repeat(6,minmax(0,1fr))}}
   .mtile{flex-direction:row!important;align-items:center;gap:12px!important}.mtile .msil{width:56px;height:56px;flex:0 0 56px}
   .mtile .mtx{min-width:0;display:flex;flex-direction:column;gap:4px}.mtile .ssrc{color:var(--soft)}.mtile .ssrc span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .mtile .snum{display:flex;align-items:baseline;gap:8px;flex-wrap:nowrap;min-width:0}.mtile .msub b{color:var(--soft);font-weight:700}.mtile .msub{font-size:12px;color:var(--muted);font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
@@ -1096,8 +1097,13 @@
       '<div class="card stack" style="gap:12px"><div class="row"><h2>Stock</h2><span class="small muted">' + units + ' merch items · ' + eur(value) + ' at Lost price</span></div><div class="stiles mstiles">' + stock + '</div>' +
         '<div class="small muted">Only what we bought from Lost and have with us. Fix numbers in the Sheet (Merch log, type Correction).</div></div>' +
       '<div class="card stack" style="gap:12px"><div class="row"><h2>Vinyl</h2><span class="s13 muted">' + vr.length + ' pressed</span></div>' +
-        '<div class="mstock" style="grid-template-columns:repeat(auto-fill,minmax(130px,1fr))">' +
-          [['Free', cnt(vinylFree)], ['Sold', sold.length + '<div class="small muted" style="font-weight:400;margin-top:2px">' + byCh('Direct sale') + ' direct · ' + byCh('Shopify') + ' Shopify · ' + byCh('Record store') + ' stores</div>'], ['At Lost (not sold)', cnt(function (x) { return vinylStatus(x) === 'At Lost'; })], ['At stores (not sold)', cnt(function (x) { return vinylStatus(x) === 'At the store'; })], ['Gifts', cnt(function (x) { return x.ch === 'Gift'; })], ['Received', eur(paid)]]
+        '<div class="mstock mvin">' +
+          (function () {
+            // Balance: what the sold copies brought in minus what the vinyl cost (Finances expenses that mention vinyl).
+            var spent = D.rows.filter(function (r) { return r.type === 'Expense' && !isPend(r) && /vinyl|vinile|vynil/i.test([r.desc, r.sub, r.notes].join(' ')); }).reduce(function (t, r) { return t + Math.abs(total(r)); }, 0), bal = paid - spent;
+            return [['Sold', sold.length], ['At Lost (not sold)', vLost], ['At stores (not sold)', vStore], ['Gifts', cnt(function (x) { return x.ch === 'Gift'; })], ['Sales', '<span class="in">' + eur(paid) + '</span>'],
+              ['Balance', '<span class="' + (bal < 0 ? 'out' : 'in') + '">' + signed(bal) + '</span><div class="small muted" style="font-weight:400;margin-top:2px">Spent ' + eur(spent) + '</div>']];
+          })()
             .map(function (k) { return '<div class="mprod" style="gap:2px"><span class="small muted">' + k[0] + '</span><span class="num" style="font-size:20px">' + k[1] + '</span></div>'; }).join('') + '</div>' +
         (storeList ? '<details><summary class="s13" style="cursor:pointer">Record stores · ' + Object.keys(stores).length + '</summary><div class="stack" style="gap:0;margin-top:8px">' + storeList + '</div></details>' : '') +
         '<button class="pill" onclick="MV.lim=40;show(\'vinyl\')">Vinyl Tracking · all ' + vr.length + ' copies →</button></div>' +
