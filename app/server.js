@@ -477,6 +477,14 @@ function recordNames_(name, values) {
   if (name === 'Roles' && values.Person) {
     const r = String(values.Role || ''), map = { Member: 'Artist', Performer: 'Performer', Manager: 'Manager', 'Label manager': 'Label manager', Promoter: 'Promoter', Booker: 'Booker', Engineer: 'Engineer' };
     add.push({ tab: 'Contacts', name: values.Person, role: map[r] || '', note: 'Added from Roles (' + r + (values.At ? ' · ' + values.At : '') + ')' });
+    // The place they work at gets its own page too: a band (Member) goes to Artists, anything else to Companies.
+    const at = String(values.At || '').trim();
+    if (at) {
+      const has = function (tab, col) { try { const sh = sheet_(tab), h = headers_(sh)[col], last = sh.getLastRow();
+        return h !== undefined && last > 1 && sh.getRange(2, h + 1, last - 1, 1).getValues().some(function (x) { return String(x[0]).split(col === 'Also known as' ? ',' : '\u0000').some(function (y) { return akaClean_(y).toLowerCase() === at.toLowerCase(); }); }); } catch (e) { return false; } };
+      if (!has('Artists', 'Artist') && !has('Artists', 'Also known as') && !has('Companies', 'Company') && !has('Companies', 'Also known as'))
+        add.push(r === 'Member' ? { tab: 'Artists', name: at, role: '', note: '' } : { tab: 'Companies', name: at, type: r === 'Promoter' ? 'Promoter' : r === 'Label manager' ? 'Label' : '', note: 'Added from Roles (' + values.Person + ' · ' + r + ')' });
+    }
   }
   if (add.length) addNames_(add);
 }
