@@ -268,6 +268,20 @@
   @media (min-width:900px){ #v-new{max-width:720px} #v-side > .stack{max-width:860px} #v-side .art{max-width:280px;max-height:280px} }
   .sdot{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:7px;vertical-align:1px;flex:none}
   .nowtag{font-size:11px;color:var(--muted);background:var(--grey);border-radius:99px;padding:1px 7px;white-space:nowrap;vertical-align:1px}
+  .msq{display:flex;align-items:center;gap:6px;min-width:0;flex:0 1 auto}
+  .msq input{width:0;opacity:0;padding:0;border:1px solid transparent;height:38px;border-radius:12px;background:var(--card);color:var(--text);font:inherit;font-size:15px;outline:0;transition:width .25s ease,opacity .2s ease,padding .25s ease}
+  .msq.open input{width:260px;opacity:1;padding:0 12px;border-color:var(--pink)}
+  .mic{position:relative;width:38px;height:38px;display:inline-flex;align-items:center;justify-content:center;color:var(--text)}
+  .mic.on{color:var(--pink);border-color:var(--pink)}
+  .mfn{position:absolute;top:-4px;right:-4px;min-width:17px;height:17px;border-radius:9px;background:var(--pink);color:#1a1a1a;font-size:11px;font-style:normal;font-weight:700;display:none;align-items:center;justify-content:center;padding:0 4px}
+  .mfn.show{display:inline-flex}
+  .nowrap{white-space:nowrap}
+  @media (max-width:760px){ .mlrow.sopen #m-lhead{display:none} .mlrow.sopen .msq{flex:1} .msq.open input{width:100%;flex:1} }
+  #mfpop{position:fixed;inset:0;z-index:80;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:20px}
+  #mfpop .box{background:var(--card);border:1px solid var(--line2);border-radius:20px;padding:20px;max-width:520px;width:100%;max-height:80vh;overflow:auto;display:flex;flex-direction:column;gap:12px}
+  #mfpop .chips{flex-wrap:wrap;overflow-y:auto;max-height:148px;gap:6px;margin-top:6px} #mfpop .chip{height:32px;font-size:12.5px} #mfpop .chip.on{background:var(--pinkT);border-color:var(--pink);color:var(--pink);font-weight:600} #mfpop .chip.on .muted{color:var(--pink)}
+  #mfpop .go{background:var(--pink);color:#141217;border-color:var(--pink)}
+  #m-fon .chip{height:30px;font-size:12.5px;background:var(--pinkT);border-color:var(--pink);color:var(--pink)}
   #namechoice{position:fixed;inset:0;z-index:80;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:20px}
   #namechoice .box{background:var(--card);border:1px solid var(--line2);border-radius:20px;padding:20px;max-width:420px;width:100%;display:flex;flex-direction:column;gap:10px}
   #namechoice .opt2{text-align:left;background:var(--card2);border:1px solid var(--line);border-radius:14px;padding:12px 14px;color:var(--text);font:inherit;cursor:pointer;display:flex;flex-direction:column;gap:3px}
@@ -517,9 +531,11 @@
         <div id="m-pend"></div>
         <div class="mtop"><div class="stack" style="gap:14px"><div class="card stack" id="m-year" style="gap:12px"></div><div class="card stack" id="m-years" style="gap:12px"></div></div>
         <div id="m-areas"></div></div>
-        <div class="row"><h2 id="m-lhead">All movements</h2><span class="row" style="gap:12px"><button class="pill ghost bsel-btn" onclick="bulkStart('Money')">Select</button><span class="s13 muted" id="m-count"></span></span></div>
-        <label class="search"><span>⌕</span><input type="search" id="m-q" placeholder="Search vendor, description, notes" autocomplete="off" oninput="MLIM=50;renderMoney()"></label>
-        <div class="stack mfilt" id="m-filt" style="gap:8px"></div>
+        <div class="row mlrow" id="m-lrow"><h2 id="m-lhead">All movements</h2><span class="row" style="gap:10px;flex:1;justify-content:flex-end;min-width:0">
+          <span class="msq" id="m-sq"><input type="search" id="m-q" placeholder="Vendor, description, notes" autocomplete="off" oninput="MLIM=50;renderMoney()" onkeydown="if(event.key==='Escape')mSearch(false)" onblur="if(!this.value)setTimeout(function(){mSearch(false)},150)"><button class="iconbtn mic" onclick="mSearch()" aria-label="Search"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg></button></span>
+          <button class="iconbtn mic" id="m-fbtn" onclick="mfPop(true)" aria-label="Filter"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 6h16M7 12h10M10 18h4"/></svg><i class="mfn" id="m-fn"></i></button>
+          <button class="pill ghost bsel-btn" onclick="bulkStart('Money')">Select</button><span class="s13 muted nowrap" id="m-count"></span></span></div>
+        <div class="row" id="m-fon" style="justify-content:flex-start;gap:6px;flex-wrap:wrap"></div>
         <div id="m-qsum"></div>
 
         <div class="list" id="m-list"></div>
@@ -2284,16 +2300,24 @@
     $('m-pend').innerHTML = pendingCardHtml();
     renderMoneySide();
     if (filter !== 'All') rows = rows.filter(function (r) { return r.type === filter; });
-    // Filters under the title: year and category (only the ones that have entries).
-    var yrs = uniq(rows.map(function (r) { return r.date.slice(0, 4); }).filter(Boolean)).sort().reverse();
-    if (MFY !== 'All' && yrs.indexOf(MFY) < 0) MFY = 'All';
-    var inYear = MFY === 'All' ? rows : rows.filter(function (r) { return r.date.slice(0, 4) === MFY; });
-    var cats = uniq(inYear.map(function (r) { return r.type === 'Settle-up' ? 'Settle-up' : (r.cat || 'Uncategorised'); })).sort();
-    if (MFC !== 'All' && cats.indexOf(MFC) < 0) MFC = 'All';
-    var chipRow = function (list, cur, fn) { return '<div class="chips mchips">' + ['All'].concat(list).map(function (x) {
-      return '<button class="chip' + (x === cur ? ' on' : '') + '" data-v="' + esc(x) + '" onclick="' + fn + '(this.dataset.v)">' + esc(x === 'All' ? (fn === 'setMFY' ? 'All years' : 'All categories') : x) + '</button>'; }).join('') + '</div>'; };
-    $('m-filt').innerHTML = yrs.length > 1 || cats.length > 1 ? chipRow(yrs, MFY, 'setMFY') + chipRow(cats, MFC, 'setMFC') : '';
-    rows = inYear.filter(function (r) { return MFC === 'All' || (r.type === 'Settle-up' ? 'Settle-up' : (r.cat || 'Uncategorised')) === MFC; });
+    // Filters (pop-up): each section of a movement; several values in one section = any of them.
+    var base = rows, act = MF_KEYS.filter(function (k) { return MF[k].length; });
+    var pass = function (r, skip) { return act.every(function (k) { return k === skip || MF[k].indexOf(mfVal(k, r)) > -1; }); };
+    MF_HTML = MF_KEYS.map(function (k) {
+      // options: what's left with the other filters on (so subcategories follow the category picked)
+      var cnt = {}; base.forEach(function (r) { if (pass(r, k)) { var v = mfVal(k, r); cnt[v] = (cnt[v] || 0) + 1; } });
+      MF[k].forEach(function (v) { if (!(v in cnt)) cnt[v] = 0; });
+      var opts = Object.keys(cnt).sort(function (a, b) { return k === 'year' ? b.localeCompare(a) : /^(No|Not|—)/.test(a) - /^(No|Not|—)/.test(b) || a.localeCompare(b); });
+      if (opts.length < 2 && !MF[k].length) return '';
+      return '<div class="mfsec"><div class="row"><span class="small muted">' + MF_LABEL[k] + '</span>' + (MF[k].length ? '<a href="#" class="s13" onclick="MF.' + k + '=[];MLIM=50;renderMoney();return false">Clear</a>' : '') + '</div><div class="chips">' +
+        opts.map(function (v) { return '<button class="chip' + (MF[k].indexOf(v) > -1 ? ' on' : '') + '" data-k="' + k + '" data-v="' + esc(v) + '" onclick="mfToggle(this.dataset.k,this.dataset.v)">' + esc(v) + ' <span class="muted">' + cnt[v] + '</span></button>'; }).join('') + '</div></div>';
+    }).join('');
+    rows = base.filter(function (r) { return pass(r); });
+    var nf = act.reduce(function (t, k) { return t + MF[k].length; }, 0);
+    $('m-fn').textContent = nf; $('m-fn').classList.toggle('show', nf > 0); $('m-fbtn').classList.toggle('on', nf > 0);
+    $('m-fon').innerHTML = act.map(function (k) { return MF[k].map(function (v) {
+      return '<button class="chip on" data-k="' + k + '" data-v="' + esc(v) + '" onclick="mfToggle(this.dataset.k,this.dataset.v)">' + esc(v) + ' ✕</button>'; }).join(''); }).join('') + (nf > 1 ? '<a href="#" class="s13" style="align-self:center" onclick="mfClear();return false">Clear all</a>' : '');
+    if ($('mfpop')) { $('mfpop-c').innerHTML = MF_HTML; $('mfpop-go').textContent = 'Show ' + rows.length + ' entr' + (rows.length === 1 ? 'y' : 'ies'); }
     // Search: every word must appear in vendor, description, category, notes or what it's related to.
     var fold = function (x) { return norm(x).normalize('NFD').replace(/[\u0300-\u036f]/g, ''); }, mq = fold($('m-q').value || '');
     if (mq) {
@@ -2315,9 +2339,38 @@
       (rows.length > MLIM ? '<button class="pill" style="margin:14px auto 0;display:block" onclick="MLIM+=50;renderMoney()">Show ' + Math.min(50, rows.length - MLIM) + ' more · ' + (rows.length - MLIM) + ' left</button>' : '');
   }
   var MLIM = 50; // entries shown in the list; "Show more" adds 50
-  var MFY = 'All', MFC = 'All'; // list filters: year, category
-  function setMFY(v) { MFY = v; MLIM = 50; renderMoney(); }
-  function setMFC(v) { MFC = v; MLIM = 50; renderMoney(); }
+  var MF_KEYS = ['year', 'type', 'cat', 'sub', 'vendor', 'who', 'status', 'link', 'bal'];
+  var MF_LABEL = { year: 'Year', type: 'Type', cat: 'Category', sub: 'Subcategory', vendor: 'Vendor / payer', who: 'Who', status: 'Status', link: 'Linked to', bal: 'Balance' };
+  var MF = {}; MF_KEYS.forEach(function (k) { MF[k] = []; }); var MF_HTML = '';
+  function mfVal(k, r) {
+    if (k === 'year') return r.date.slice(0, 4) || 'No date';
+    if (k === 'type') return r.type || 'No type';
+    if (k === 'cat') return r.type === 'Settle-up' ? 'Settle-up' : (r.cat || 'Uncategorised');
+    if (k === 'sub') return r.sub || 'No subcategory';
+    if (k === 'vendor') return r.vendor || 'No vendor';
+    if (k === 'who') return r.gabri && r.salvo ? 'Both' : r.gabri ? 'Gabri' : r.salvo ? 'Salvo' : 'Nobody';
+    if (k === 'status') return r.status || 'Complete';
+    if (k === 'link') { var m = String(r.related || '').match(/^(Gig|Track|Release|Project):/); return m ? m[1] : r.related ? 'Other' : 'Not linked'; }
+    if (k === 'bal') return r.nobal ? 'Out of balance' : 'In balance';
+    return '';
+  }
+  function mfToggle(k, v) { var i = MF[k].indexOf(v); if (i > -1) MF[k].splice(i, 1); else MF[k].push(v); MLIM = 50; renderMoney(); }
+  function mfClear() { MF_KEYS.forEach(function (k) { MF[k] = []; }); MLIM = 50; renderMoney(); }
+  // Filter pop-up: picking a value applies it straight away; the button shows how many entries are left.
+  function mfPop(on) {
+    var d = $('mfpop'); if (d) d.remove(); if (!on) return;
+    d = document.createElement('div'); d.id = 'mfpop'; d.onclick = function (e) { if (e.target === d) mfPop(false); };
+    d.innerHTML = '<div class="box"><div class="row"><h2 style="margin:0">Filter</h2><button class="iconbtn" onclick="mfPop(false)" aria-label="Close">✕</button></div><div class="stack" id="mfpop-c" style="gap:14px"></div>' +
+      '<div class="row" style="justify-content:flex-end;gap:10px"><button class="pill ghost" onclick="mfClear()">Clear all</button><button class="pill go" id="mfpop-go" onclick="mfPop(false)">Done</button></div></div>';
+    document.body.appendChild(d); renderMoney();
+  }
+  // Search: an icon that opens a box to its left.
+  function mSearch(on) {
+    var w = $('m-sq'), q = $('m-q'), open = w.classList.contains('open');
+    if (on === undefined) on = !open || !!q.value; // tap the icon: open it, or close it when empty
+    w.classList.toggle('open', on); $('m-lrow').classList.toggle('sopen', on);
+    if (on) q.focus(); else if (q.value) { q.value = ''; MLIM = 50; renderMoney(); }
+  }
   function shiftMonth(n) { month = new Date(month.getFullYear(), month.getMonth() + n, 1); renderMoney(); }
   function shiftYear(n) { month = new Date(month.getFullYear() + n, month.getMonth(), 1); renderMoney(); }
   function pickMonth(m) { month = new Date(month.getFullYear(), m, 1); renderMoney(); }
