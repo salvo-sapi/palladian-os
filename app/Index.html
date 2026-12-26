@@ -450,13 +450,18 @@
     .gcard,.hbal,.hero,.rel,#addm button,.kpi[onclick],.card[onclick],.tag[onclick],.tag.fix,.relchip,.yr,.ybar,.cal .cd{transition:transform .18s cubic-bezier(.2,.8,.3,1),box-shadow .18s,border-color .18s,background .18s,color .15s}
     .gcard:hover,.hbal:hover,.hero:hover,.kpi[onclick]:hover,.card[onclick]:hover,#addm button:hover{transform:translateY(-3px);box-shadow:0 10px 24px -12px rgba(244,167,196,.35);border-color:#4A3440}
     .rel:hover{transform:translateX(3px);border-color:var(--line2)}
-    .list .item,.tl,.kv[onclick]{transition:padding .18s cubic-bezier(.2,.8,.3,1),background .18s;border-radius:10px}
-    .list .item:hover,.tl:hover,.kv[onclick]:hover{padding-left:10px;background:linear-gradient(90deg,var(--pinkT),transparent 75%)}
-    .list .item .title{transition:color .15s} .list .item:hover .title{color:var(--pink)}
-    .list .item.mhead:hover{padding-left:0;background:none}
-    .list .item.hout:hover{background:linear-gradient(90deg,var(--blueT),transparent 75%)} .list .item.hout:hover .title{color:var(--blue)}
-    .list .item.ipend:hover{background:linear-gradient(90deg,rgba(255,150,50,.22),rgba(255,150,50,.07) 75%);padding-left:18px} .list .item.ichk:hover{background:linear-gradient(90deg,rgba(242,210,122,.2),rgba(242,210,122,.06) 75%);padding-left:18px}
-    .list .item.hset:hover{background:linear-gradient(90deg,var(--grey),transparent 75%)} .list .item.hset:hover .title{color:var(--text)}
+    /* Hover: the colour fades in from 0 to full (a layer behind the content, so the fade can animate). */
+    .list .item,.tl,.kv[onclick]{position:relative;isolation:isolate;transition:padding .18s cubic-bezier(.2,.8,.3,1);border-radius:10px;--hc:var(--pinkT)}
+    .list .item::before,.tl::before,.kv[onclick]::before{content:'';position:absolute;inset:0;z-index:-1;border-radius:inherit;pointer-events:none;background:linear-gradient(90deg,var(--hc),transparent 75%);opacity:0;transition:opacity .22s ease-out}
+    .list .item:hover::before,.tl:hover::before,.kv[onclick]:hover::before{opacity:1}
+    body[data-bt] [data-br]::before{position:static;inset:auto;z-index:auto;opacity:1;transition:none;background:none} /* bulk select: ::before is the tick circle */
+    .list .item:hover,.tl:hover,.kv[onclick]:hover{padding-left:10px}
+    .tl:hover{background:none}
+    .list .item .title{transition:color .22s} .list .item:hover .title{color:var(--pink)}
+    .list .item.mhead:hover{padding-left:0} .list .item.mhead::before{display:none}
+    .list .item.hout{--hc:var(--blueT)} .list .item.hout:hover .title{color:var(--blue)}
+    .list .item.ipend{--hc:rgba(255,150,50,.2)} .list .item.ichk{--hc:rgba(242,210,122,.18)} .list .item.ipend:hover,.list .item.ichk:hover{padding-left:18px}
+    .list .item.hset{--hc:var(--grey)} .list .item.hset:hover .title{color:var(--text)}
     table.songs tbody tr{transition:background .15s} table.songs tbody tr:hover{background:linear-gradient(90deg,var(--pinkT),var(--card2) 60%)}
     .pill,.chip,.iconbtn,.seg button,.mseg button,.save,.plus,.draftbar button,.dplay{transition:transform .15s cubic-bezier(.2,.8,.3,1),filter .15s,border-color .15s,color .15s,background .15s}
     .pill:hover,.chip:hover,.iconbtn:hover{transform:translateY(-1px);border-color:var(--pink);color:var(--text)}
