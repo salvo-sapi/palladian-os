@@ -68,7 +68,7 @@ function saveAndLoad(method, args) {
   const fns = { addEntry: addEntry, addRecord: addRecord, addSettle: addSettle, addSplitPair: addSplitPair, deleteEntry: deleteEntry,
     deleteRecord: deleteRecord, deleteSplitPair: deleteSplitPair, saveSetlist: saveSetlist, saveTrackFull: saveTrackFull,
     updateEntry: updateEntry, updateRecord: updateRecord, updateSplitPair: updateSplitPair, bulkUpdate: bulkUpdate,
-    merchSale: merchSale, merchBuy: merchBuy };
+    merchSale: merchSale, merchBuy: merchBuy, merchUndo: merchUndo };
   if (!fns[method]) throw new Error('Unknown action: ' + method);
   const result = fns[method].apply(null, args || []);
   return { result: result, data: getData() };
@@ -597,6 +597,44 @@ function merchSale(p) {
     return { total: total, vinyl: nums };
   });
 }
+// Undo the merch saved for a gig: removes its "Sold at gig" lines (stock comes back), the Finances income
+// "Merch · …" linked to the gig, and frees the vinyl copies that income lists (#129, …). Copies imported from
+// the old tracking sheet have no such income, so they are never touched.
+function merchUndo(gig) {
+  return withLock_(function () {
+    if (!gig) throw new Error('No gig.');
+    const out = { lines: 0, entries: 0, vinyl: 0 }, nums = {};
+    const money = sheet_('Money'), mm = headers_(money), ml = money.getLastRow();
+    if (ml > 1) {
+      const mv = money.getRange(2, 1, ml - 1, money.getLastColumn()).getValues(), del = [];
+      mv.forEach(function (r, i) {
+        if (String(r[mm.Type]).trim() === 'Income' && String(r[mm.Category]).trim() === 'Merch' && String(r[mm['Related to']]).trim() === 'Gig: ' + gig && /^Merch · /.test(String(r[mm.Description]))) {
+          (String(r[mm.Notes] || '').match(/#(\d+)/g) || []).forEach(function (x) { nums[x.slice(1)] = 1; });
+          del.push(i + 2);
+        }
+      });
+      del.sort(function (a, b) { return b - a; }).forEach(function (r) { money.deleteRow(r); out.entries++; });
+    }
+    const lg = sheet_('Merch log'), lh = headers_(lg), ll = lg.getLastRow();
+    if (ll > 1) {
+      const lv = lg.getRange(2, 1, ll - 1, lg.getLastColumn()).getValues(), del = [];
+      lv.forEach(function (r, i) { if (String(r[lh.Type]).trim() === 'Sold at gig' && String(r[lh.Gig]).trim() === gig) del.push(i + 2); });
+      del.sort(function (a, b) { return b - a; }).forEach(function (r) { lg.deleteRow(r); out.lines++; });
+    }
+    const keys = Object.keys(nums);
+    if (keys.length) {
+      const vs = sheet_('Vinyl'), vh = headers_(vs), vl = vs.getLastRow(), vv = vs.getRange(2, 1, vl - 1, vs.getLastColumn()).getValues();
+      vv.forEach(function (r, i) {
+        if (!nums[String(r[vh['#']])] || String(r[vh.Gig]).trim() !== gig) return;
+        ['Channel', 'Price', 'Paid (€)', 'Sold', 'Date', 'Gig'].forEach(function (k) { if (vh[k] !== undefined) vs.getRange(i + 2, vh[k] + 1).setValue(''); });
+        out.vinyl++;
+      });
+    }
+    SpreadsheetApp.flush();
+    return out;
+  });
+}
+
 // Merch bought from Lost: stock goes up, and one Finances expense for the total.
 function merchBuy(p) {
   return withLock_(function () {

@@ -1103,7 +1103,13 @@
     var list = Object.keys(agg).map(function (k) { return agg[k] + '× ' + esc(k); })
       .concat(vin.length ? [vin.length + '× ' + VINYL_NAME + ' <span class="muted">(#' + vin.map(function (x) { return x.n; }).join(', #') + ')</span>'] : []);
     return '<div class="card stack" style="gap:8px"><div class="hhead"><h2>Merch</h2><a href="#" data-g="' + esc(lab) + '" onclick="merchDialog(\'sale\',this.dataset.g);return false">+ Add sold</a></div>' +
-      (list.length ? '<div class="s13">' + list.join(' · ') + '</div><div class="kv"><span>Total</span><span class="amt in">' + eur(tot) + '</span></div>' : '<div class="s13 muted">Nothing sold here yet.</div>') + '</div>';
+      (list.length ? '<div class="s13">' + list.join(' · ') + '</div><div class="kv"><span>Total</span><span class="amt in">' + eur(tot) + '</span></div>' +
+        (lines.length || vin.length ? '<div><a href="#" class="small muted" data-g="' + esc(lab) + '" onclick="merchUndoAsk(this.dataset.g, this);return false">Saved by mistake? Undo this gig\'s merch</a></div>' : '') : '<div class="s13 muted">Nothing sold here yet.</div>') + '</div>';
+  }
+  function merchUndoAsk(gig, a) {
+    if (!confirm('Undo the merch saved for this gig?\n\nThe items go back into stock, the "Merch · …" income is removed from Finances, and the vinyl copies it used become free again.')) return;
+    var err = document.createElement('div'); err.className = 'err'; a.parentNode.appendChild(err);
+    serverCall('merchUndo', [gig], a, err, 'Merch for this gig undone', view);
   }
   // One dialog for both: "sale" (at a gig, with vinyl) and "buy" (from Lost, at their price).
   var MD = null;
